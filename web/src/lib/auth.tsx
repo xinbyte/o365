@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { AlertCircle, Loader2, LogIn, ShieldCheck } from 'lucide-react'
+import { AlertCircle, Loader2, LogIn } from 'lucide-react'
 import { ApiError, apiGet, apiPost, IS_BACKEND } from '../api/client'
 
 interface AuthUser {
@@ -84,19 +84,42 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
 function LoginScreen() {
   const { login } = useAuth()
-  const [username, setUsername] = useState('admin')
-  const [password, setPassword] = useState('demo123')
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [setupMode, setSetupMode] = useState(false)
+  const [setupAvailable, setSetupAvailable] = useState(false)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+
+  useEffect(() => {
+    if (!IS_BACKEND) return
+    apiGet<{ data: { available: boolean } }>('/auth/setup')
+      .then((result) => setSetupAvailable(Boolean(result.data.available)))
+      .catch(() => setSetupAvailable(false))
+  }, [])
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     setSubmitting(true)
     setError('')
     try {
-      await login(username, password)
+      if (setupMode) {
+        if (password !== confirmPassword) {
+          setError('Passwords do not match.')
+          return
+        }
+        await apiPost('/auth/setup', { username, password })
+        await login(username, password)
+      } else {
+        await login(username, password)
+      }
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 401 ? 'Invalid username or password.' : 'Unable to sign in. Is the backend running?')
+      if (err instanceof ApiError && err.status === 401) setError('Invalid username or password.')
+      else if (err instanceof ApiError && err.status === 429) setError('Too many attempts. Try again later.')
+      else if (err instanceof ApiError && err.status === 409) setError('That username is already taken.')
+      else if (err instanceof ApiError && err.status === 403) setError('First-time setup is not available on this server.')
+      else setError('Unable to sign in. Is the backend running?')
     } finally {
       setSubmitting(false)
     }
@@ -113,8 +136,8 @@ function LoginScreen() {
           </div>
         </div>
         <div className="login-heading">
-          <h1>Sign in to O365 Admin</h1>
-          <p>Manage tenants, users, licenses, and domains from one console.</p>
+          <h1>{setupMode ? 'Create administrator' : 'Sign in to O365 Admin'}</h1>
+          <p>{setupMode ? 'Create the first platform administrator for this installation.' : 'Manage tenants, users, licenses, and domains from one console.'}</p>
         </div>
         <form className="login-form" onSubmit={submit}>
           <label className="login-field">
@@ -123,18 +146,27 @@ function LoginScreen() {
           </label>
           <label className="login-field">
             <span>Password</span>
-            <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required />
+            <input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={setupMode ? 'new-password' : 'current-password'} required />
           </label>
+          {setupMode ? (
+            <label className="login-field">
+              <span>Confirm password</span>
+              <input type="password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} autoComplete="new-password" required />
+            </label>
+          ) : null}
           {error ? <div className="login-error"><AlertCircle size={14} /> {error}</div> : null}
           <button className="btn btn-primary login-submit" type="submit" disabled={submitting}>
             {submitting ? <Loader2 size={16} className="spin" /> : <LogIn size={16} />}
-            {submitting ? 'Signing in…' : 'Sign in'}
+            {submitting ? (setupMode ? 'Creating…' : 'Signing in…') : (setupMode ? 'Create administrator' : 'Sign in')}
           </button>
         </form>
-        <div className="login-hint">
-          <ShieldCheck size={14} />
-          <span>Demo credentials: <b>admin</b> / <b>demo123</b></span>
-        </div>
+        {setupAvailable ? (
+          <div className="login-hint">
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setSetupMode(!setupMode); setError('') }}>
+              {setupMode ? 'Back to sign in' : 'First-time setup'}
+            </button>
+          </div>
+        ) : null}
       </div>
     </div>
   )

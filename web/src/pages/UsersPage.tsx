@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import {
   ChevronLeft,
@@ -36,7 +36,7 @@ import {
 } from '../components/ui'
 import { classNames } from '../lib/format'
 
-type DrawerTab = 'overview' | 'roles' | 'licenses' | 'activity'
+type DrawerTab = 'overview' | 'profile' | 'roles' | 'licenses' | 'activity'
 type ColumnKey = 'licenses' | 'role' | 'location' | 'lastSignIn'
 
 const columnLabels: Record<ColumnKey, string> = {
@@ -239,6 +239,22 @@ export default function UsersPage() {
     } finally {
       setRoleBusy(false)
     }
+  }
+
+  const saveProfile = async (userId: string, profile: Record<string, unknown>) => {
+    if (IS_BACKEND) {
+      try {
+        await apiPatch(`/tenants/${tenant.id}/users/${userId}`, profile)
+        await refreshUsers()
+      } catch (err) {
+        push({ title: 'Profile update failed', detail: err instanceof Error ? err.message : 'Microsoft Graph rejected the profile update.', tone: 'danger' })
+        return false
+      }
+    } else {
+      setUsers((current) => current.map((item) => item.id === userId ? { ...item, ...(profile as Partial<User>) } : item))
+    }
+    push({ title: 'Profile updated', detail: 'User profile fields were saved.' })
+    return true
   }
 
   const openBulkLicense = () => {
@@ -507,6 +523,10 @@ export default function UsersPage() {
         }}
         roleOptions={roleOptions}
         canWrite={canWrite}
+        onProfileChange={async (profile) => {
+          if (!drawerUser) return false
+          return saveProfile(drawerUser.id, profile)
+        }}
         onRoleChange={async (nextRole) => {
           if (!drawerUser) return false
           return changeRole(drawerUser.id, nextRole)
@@ -614,6 +634,7 @@ function UserDrawer({
   roleBusy,
   onLicenseChange,
   onRoleChange,
+  onProfileChange,
   onStatus,
   onDelete,
   roleOptions,
@@ -631,6 +652,7 @@ function UserDrawer({
   canWrite: boolean
   onLicenseChange: (user: User, add: string[], remove: string[]) => Promise<boolean>
   onRoleChange: (role: string) => Promise<boolean>
+  onProfileChange: (profile: Record<string, unknown>) => Promise<boolean>
   onStatus: (status: UserStatus) => void
   onDelete: () => void
 }) {
@@ -661,6 +683,7 @@ function UserDrawer({
       <Tabs
         tabs={[
           { id: 'overview', label: 'Overview' },
+          { id: 'profile', label: 'Profile' },
           { id: 'roles', label: 'Roles' },
           { id: 'licenses', label: 'Licenses' },
           { id: 'activity', label: 'Activity' },
@@ -681,6 +704,9 @@ function UserDrawer({
             <p>Last sign-in is shown only when Microsoft Graph returns signInActivity. MFA and conditional access data are not available. This panel does not infer account risk.</p>
           </div>
         </div>
+      ) : null}
+      {tab === 'profile' ? (
+        <UserProfileEditor user={user} canWrite={canWrite} onSave={onProfileChange} />
       ) : null}
       {tab === 'roles' ? (
         <UserRoleEditor user={user} busy={roleBusy} roleOptions={roleOptions} canWrite={canWrite} onChange={onRoleChange} />
@@ -711,6 +737,130 @@ function UserActivity({ tenantId, user }: { tenantId: string; user: User }) {
         )) : <div className="inline-empty">{loading ? 'Loading activity…' : 'No audit events for this user yet.'}</div>}
       </div>
     </div>
+  )
+}
+
+function UserProfileEditor({
+  user,
+  canWrite,
+  onSave,
+}: {
+  user: User
+  canWrite: boolean
+  onSave: (profile: Record<string, unknown>) => Promise<boolean>
+}) {
+  const [busy, setBusy] = useState(false)
+  const [form, setForm] = useState({
+    displayName: user.name,
+    givenName: user.givenName ?? '',
+    surname: user.surname ?? '',
+    jobTitle: user.jobTitle ?? '',
+    department: user.department ?? '',
+    officeLocation: user.officeLocation ?? '',
+    companyName: user.companyName ?? '',
+    employeeId: user.employeeId ?? '',
+    employeeType: user.employeeType ?? '',
+    mobilePhone: user.mobilePhone ?? '',
+    businessPhones: (user.businessPhones ?? []).join(', '),
+    location: user.location ?? '',
+    preferredLanguage: user.preferredLanguage ?? '',
+    streetAddress: user.streetAddress ?? '',
+    city: user.city ?? '',
+    state: user.state ?? '',
+    postalCode: user.postalCode ?? '',
+    country: user.country ?? '',
+  })
+
+  useEffect(() => {
+    setForm({
+      displayName: user.name,
+      givenName: user.givenName ?? '',
+      surname: user.surname ?? '',
+      jobTitle: user.jobTitle ?? '',
+      department: user.department ?? '',
+      officeLocation: user.officeLocation ?? '',
+      companyName: user.companyName ?? '',
+      employeeId: user.employeeId ?? '',
+      employeeType: user.employeeType ?? '',
+      mobilePhone: user.mobilePhone ?? '',
+      businessPhones: (user.businessPhones ?? []).join(', '),
+      location: user.location ?? '',
+      preferredLanguage: user.preferredLanguage ?? '',
+      streetAddress: user.streetAddress ?? '',
+      city: user.city ?? '',
+      state: user.state ?? '',
+      postalCode: user.postalCode ?? '',
+      country: user.country ?? '',
+    })
+  }, [user.id])
+
+  const update = (field: keyof typeof form) => (event: ChangeEvent<HTMLInputElement>) => {
+    setForm((current) => ({ ...current, [field]: event.target.value }))
+  }
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    setBusy(true)
+    try {
+      await onSave({
+        displayName: form.displayName,
+        givenName: form.givenName,
+        surname: form.surname,
+        jobTitle: form.jobTitle,
+        department: form.department,
+        officeLocation: form.officeLocation,
+        companyName: form.companyName,
+        employeeId: form.employeeId,
+        employeeType: form.employeeType,
+        mobilePhone: form.mobilePhone,
+        businessPhones: form.businessPhones.split(',').map((value) => value.trim()).filter(Boolean),
+        location: form.location,
+        preferredLanguage: form.preferredLanguage,
+        streetAddress: form.streetAddress,
+        city: form.city,
+        state: form.state,
+        postalCode: form.postalCode,
+        country: form.country,
+      })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form className="drawer-section" onSubmit={submit}>
+      <div className="drawer-subhead">
+        <strong>Profile details</strong>
+        <span className="muted">Changes are applied through Microsoft Graph</span>
+      </div>
+      <div className="form-grid">
+        <label className="field field-full"><span>Display name</span><input value={form.displayName} onChange={update('displayName')} required disabled={!canWrite || busy} /></label>
+        <label className="field"><span>First name</span><input value={form.givenName} onChange={update('givenName')} disabled={!canWrite || busy} /></label>
+        <label className="field"><span>Last name</span><input value={form.surname} onChange={update('surname')} disabled={!canWrite || busy} /></label>
+        <label className="field"><span>Job title</span><input value={form.jobTitle} onChange={update('jobTitle')} disabled={!canWrite || busy} /></label>
+        <label className="field"><span>Department</span><input value={form.department} onChange={update('department')} disabled={!canWrite || busy} /></label>
+        <label className="field"><span>Office</span><input value={form.officeLocation} onChange={update('officeLocation')} disabled={!canWrite || busy} /></label>
+        <label className="field"><span>Company</span><input value={form.companyName} onChange={update('companyName')} disabled={!canWrite || busy} /></label>
+        <label className="field"><span>Employee ID</span><input value={form.employeeId} onChange={update('employeeId')} disabled={!canWrite || busy} /></label>
+        <label className="field"><span>Employee type</span><input value={form.employeeType} onChange={update('employeeType')} disabled={!canWrite || busy} /></label>
+        <label className="field"><span>Mobile phone</span><input value={form.mobilePhone} onChange={update('mobilePhone')} disabled={!canWrite || busy} /></label>
+        <label className="field"><span>Business phones</span><input value={form.businessPhones} onChange={update('businessPhones')} placeholder="Comma separated" disabled={!canWrite || busy} /></label>
+        <label className="field"><span>Usage location</span><input value={form.location} onChange={update('location')} maxLength={2} placeholder="US" disabled={!canWrite || busy} /></label>
+        <label className="field"><span>Preferred language</span><input value={form.preferredLanguage} onChange={update('preferredLanguage')} placeholder="en-US" disabled={!canWrite || busy} /></label>
+        <label className="field field-full"><span>Street address</span><input value={form.streetAddress} onChange={update('streetAddress')} disabled={!canWrite || busy} /></label>
+        <label className="field"><span>City</span><input value={form.city} onChange={update('city')} disabled={!canWrite || busy} /></label>
+        <label className="field"><span>State</span><input value={form.state} onChange={update('state')} disabled={!canWrite || busy} /></label>
+        <label className="field"><span>Postal code</span><input value={form.postalCode} onChange={update('postalCode')} disabled={!canWrite || busy} /></label>
+        <label className="field"><span>Country</span><input value={form.country} onChange={update('country')} disabled={!canWrite || busy} /></label>
+        <label className="field"><span>UPN</span><input value={user.upn} readOnly /></label>
+        <label className="field"><span>Mail</span><input value={user.mail ?? ''} readOnly placeholder="Not returned by Graph" /></label>
+        <label className="field"><span>User type</span><input value={user.userType ?? ''} readOnly /></label>
+      </div>
+      <p className="field-help">UPN and mail are read-only here. Usage location must be a two-letter country code. Profile changes are audited.</p>
+      <div className="drawer-actions">
+        <button className="btn btn-primary btn-sm" type="submit" disabled={!canWrite || busy}>{busy ? 'Saving…' : 'Save profile'}</button>
+      </div>
+    </form>
   )
 }
 

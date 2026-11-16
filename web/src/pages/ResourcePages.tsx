@@ -715,7 +715,7 @@ export function InvitationsPage() {
   }
 
   const copyLink = async (invite: (typeof invitations)[number]) => {
-    const link = `${window.location.origin}${invite.link ?? `/refer.html?inviteCd=${invite.code}`}`
+    const link = `${window.location.origin}${invite.link ?? `/app/refer?inviteCd=${encodeURIComponent(invite.code)}`}`
     try {
       await navigator.clipboard.writeText(link)
       push({ title: 'Invitation link copied', detail: link })
@@ -792,7 +792,7 @@ export function InvitationsPage() {
             </select>
           </label>
         </div>
-        <p className="form-help">Invitation codes are created in the local database. Registration still uses the legacy `/refer.html` flow.</p>
+        <p className="form-help">Invitation codes are created in the local database. Share the generated `/app/refer?inviteCd=...` link with the recipient.</p>
       </Modal>
     </>
   )

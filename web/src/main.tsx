@@ -5,6 +5,14 @@ import './styles/tokens.css'
 import './styles/global.css'
 import './styles/app.css'
 
+try {
+  const stored = localStorage.getItem('o365-theme')
+  const system = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  document.documentElement.dataset.theme = stored === 'system' || !stored ? system : stored
+} catch {
+  // Theme is optional; ignore storage/privacy-mode failures.
+}
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />

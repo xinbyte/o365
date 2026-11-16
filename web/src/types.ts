@@ -38,6 +38,24 @@ export interface User {
   licenseIds?: string[]
   role: string
   location: string
+  givenName?: string
+  surname?: string
+  jobTitle?: string
+  department?: string
+  officeLocation?: string
+  mobilePhone?: string
+  businessPhones?: string[]
+  mail?: string
+  preferredLanguage?: string
+  city?: string
+  state?: string
+  country?: string
+  postalCode?: string
+  streetAddress?: string
+  companyName?: string
+  employeeId?: string
+  employeeType?: string
+  userType?: string
   lastSignIn: string
   created: string
   initials: string

@@ -1,4 +1,4 @@
-import { BrowserRouter, Link, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Link, Outlet, Route, Routes } from 'react-router-dom'
 import AppShell from './components/AppShell'
 import DashboardPage from './pages/DashboardPage'
 import TenantsPage from './pages/TenantsPage'
@@ -9,6 +9,7 @@ import ReportsPage from './pages/ReportsPage'
 import OperationsPage from './pages/OperationsPage'
 import AlertsPage from './pages/AlertsPage'
 import SettingsPage from './pages/SettingsPage'
+import InviteRedeemPage from './pages/InviteRedeemPage'
 import { ThemeProvider } from './lib/theme'
 import { TenantProvider } from './lib/tenant'
 import { ToastProvider } from './lib/toast'
@@ -27,42 +28,51 @@ function NotFoundPage() {
   )
 }
 
+function ProtectedLayout() {
+  return (
+    <AuthProvider>
+      <AuthGate>
+        <DataProvider>
+          <TenantProvider>
+            <ToastProvider>
+              <StepUpProvider>
+                <Outlet />
+              </StepUpProvider>
+            </ToastProvider>
+          </TenantProvider>
+        </DataProvider>
+      </AuthGate>
+    </AuthProvider>
+  )
+}
+
 export default function App() {
   const basename = import.meta.env.BASE_URL.replace(/\/$/, '') || '/'
   return (
     <LanguageProvider>
       <ThemeProvider>
-        <AuthProvider>
-          <AuthGate>
-            <DataProvider>
-              <TenantProvider>
-                <ToastProvider>
-                  <StepUpProvider>
-                  <BrowserRouter basename={basename}>
-                    <Routes>
-                      <Route element={<AppShell />}>
-                        <Route index element={<DashboardPage />} />
-                        <Route path="tenants" element={<TenantsPage />} />
-                        <Route path="tenants/:tenantId" element={<TenantOverviewPage />} />
-                        <Route path="t/:tenantId/users" element={<UsersPage />} />
-                        <Route path="t/:tenantId/licenses" element={<LicensingPage />} />
-                        <Route path="t/:tenantId/domains" element={<DomainsPage />} />
-                        <Route path="t/:tenantId/apps" element={<ApplicationsPage />} />
-                        <Route path="t/:tenantId/invitations" element={<InvitationsPage />} />
-                        <Route path="reports" element={<ReportsPage />} />
-                        <Route path="alerts" element={<AlertsPage />} />
-                        <Route path="operations" element={<OperationsPage />} />
-                        <Route path="settings" element={<SettingsPage />} />
-                        <Route path="*" element={<NotFoundPage />} />
-                      </Route>
-                    </Routes>
-                  </BrowserRouter>
-                  </StepUpProvider>
-                </ToastProvider>
-              </TenantProvider>
-            </DataProvider>
-          </AuthGate>
-        </AuthProvider>
+        <BrowserRouter basename={basename}>
+          <Routes>
+            <Route path="refer" element={<InviteRedeemPage />} />
+            <Route element={<ProtectedLayout />}>
+              <Route element={<AppShell />}>
+                <Route index element={<DashboardPage />} />
+                <Route path="tenants" element={<TenantsPage />} />
+                <Route path="tenants/:tenantId" element={<TenantOverviewPage />} />
+                <Route path="t/:tenantId/users" element={<UsersPage />} />
+                <Route path="t/:tenantId/licenses" element={<LicensingPage />} />
+                <Route path="t/:tenantId/domains" element={<DomainsPage />} />
+                <Route path="t/:tenantId/apps" element={<ApplicationsPage />} />
+                <Route path="t/:tenantId/invitations" element={<InvitationsPage />} />
+                <Route path="reports" element={<ReportsPage />} />
+                <Route path="alerts" element={<AlertsPage />} />
+                <Route path="operations" element={<OperationsPage />} />
+                <Route path="settings" element={<SettingsPage />} />
+                <Route path="*" element={<NotFoundPage />} />
+              </Route>
+            </Route>
+          </Routes>
+        </BrowserRouter>
       </ThemeProvider>
     </LanguageProvider>
   )
