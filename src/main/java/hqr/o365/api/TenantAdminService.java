@@ -1,0 +1,202 @@
+package hqr.o365.api;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.fasterxml.jackson.databind.JsonNode;
+
+import hqr.o365.dao.TaAppRptRepo;
+import hqr.o365.dao.TaOfficeInfoRepo;
+import hqr.o365.dao.TaTenantMetricRepo;
+import hqr.o365.dao.TaUserSnapshotRepo;
+import hqr.o365.domain.TaOfficeInfo;
+import hqr.o365.graph.GraphClient;
+import hqr.o365.graph.GraphException;
+import hqr.o365.graph.GraphTokenService;
+import hqr.o365.service.SwitchConfig;
+
+@Service
+public class TenantAdminService {
+
+    @Autowired private TaOfficeInfoRepo tenantRepo;
+    @Autowired private TaTenantMetricRepo metricRepo;
+    @Autowired private TaAppRptRepo reportRepo;
+    @Autowired private TaUserSnapshotRepo snapshotRepo;
+    @Autowired private GraphTokenService tokenService;
+    @Autowired private GraphClient graph;
+    @Autowired private SwitchConfig switchConfig;
+    @Autowired private Environment environment;
+    @Autowired private TenantDirectoryService directory;
+
+    public Map<String, Object> validateCredentials(String tenantId, String appId, String secretId) {
+        TaOfficeInfo probe = new TaOfficeInfo();
+        probe.setTenantId(tenantId);
+        probe.setAppId(appId);
+        probe.setSecretId(secretId);
+        return validate(probe);
+    }
+
+    public Map<String, Object> validateExisting(int seqNo, Map<String, Object> body) {
+        TaOfficeInfo tenant = tenant(seqNo);
+        if (body != null && body.get("tenantId") != null) tenant.setTenantId(string(body.get("tenantId")));
+        if (body != null && body.get("appId") != null) tenant.setAppId(string(body.get("appId")));
+        if (body != null && body.get("secretId") != null && !string(body.get("secretId")).isEmpty()) {
+            tenant.setSecretId(string(body.get("secretId")));
+        }
+        return validate(tenant);
+    }
+
+    public TaOfficeInfo create(Map<String, Object> body) {
+        String name = string(body.get("name"));
+        String tenantId = string(body.get("tenantId"));
+        String appId = string(body.get("appId"));
+        String secretId = string(body.get("secretId"));
+        if (name.isEmpty() || tenantId.isEmpty() || appId.isEmpty() || secretId.isEmpty()) {
+            throw new GraphException(400, "INVALID_TENANT", "name, tenantId, appId and secretId are required");
+        }
+        Map<String, Object> org = validateCredentials(tenantId, appId, secretId);
+        String domain = string(body.get("domain"));
+        if (domain.isEmpty()) domain = string(org.get("primaryDomain"));
+        TaOfficeInfo tenant = new TaOfficeInfo();
+        tenant.setRemarks(name);
+        tenant.setTenantId(tenantId);
+        tenant.setAppId(appId);
+        tenant.setSecretId(secretId);
+        tenant.setUserId(adminEmail(body, domain));
+        tenant.setCreateDt(new Date());
+        tenant.setLastUpdateDt(new Date());
+        tenant.setLastUpdateId("api");
+        tenant.setSelected(tenantRepo.count() == 0 ? "是" : "否");
+        tenant = tenantRepo.saveAndFlush(tenant);
+        if (Boolean.TRUE.equals(body.get("activate")) || tenantRepo.count() == 1) {
+            tenant.setSelected("是");
+            switchConfig.updateConfig(tenant);
+        }
+        try {
+            directory.refreshMetrics(tenant.getSeqNo());
+        } catch (Exception ignored) {
+            // the tenant is saved even if the first sync fails; the UI can retry
+        }
+        return tenant;
+    }
+
+    public TaOfficeInfo update(int seqNo, Map<String, Object> body) {
+        TaOfficeInfo tenant = tenant(seqNo);
+        String oldTenantId = tenant.getTenantId();
+        String oldAppId = tenant.getAppId();
+        String oldSecret = tenant.getSecretId();
+
+        String name = string(body.get("name"));
+        String tenantId = string(body.get("tenantId"));
+        String appId = string(body.get("appId"));
+        String secretId = string(body.get("secretId"));
+        if (!name.isEmpty()) tenant.setRemarks(name);
+        if (!tenantId.isEmpty()) tenant.setTenantId(tenantId);
+        if (!appId.isEmpty()) tenant.setAppId(appId);
+        if (!secretId.isEmpty()) tenant.setSecretId(secretId);
+
+        boolean credentialsChanged = !oldTenantId.equals(tenant.getTenantId())
+                || !oldAppId.equals(tenant.getAppId())
+                || !oldSecret.equals(tenant.getSecretId());
+        if (credentialsChanged && !demoMode()) validate(tenant);
+
+        String domain = string(body.get("domain"));
+        if (!domain.isEmpty()) tenant.setUserId(adminEmail(body, domain));
+        tenant.setLastUpdateDt(new Date());
+        tenant.setLastUpdateId("api");
+        tenant = tenantRepo.saveAndFlush(tenant);
+        tokenService.invalidate(tenant);
+        if (Boolean.TRUE.equals(body.get("activate"))) {
+            tenant.setSelected("是");
+            switchConfig.updateConfig(tenant);
+        }
+        return tenant;
+    }
+
+    @Transactional
+    public void delete(int seqNo) {
+        TaOfficeInfo tenant = tenant(seqNo);
+        boolean selected = "是".equals(tenant.getSelected());
+        tenantRepo.delete(tenant);
+        Optional<hqr.o365.domain.TaTenantMetric> metric = metricRepo.findById(tenant.getTenantId());
+        if (metric.isPresent()) metricRepo.delete(metric.get());
+        reportRepo.deleteByTenantId(tenant.getTenantId());
+        snapshotRepo.deleteByTenantId(tenant.getTenantId());
+        tokenService.invalidate(tenant);
+        if (selected) {
+            List<TaOfficeInfo> remaining = tenantRepo.findAll();
+            if (!remaining.isEmpty()) {
+                TaOfficeInfo next = remaining.get(0);
+                next.setSelected("是");
+                tenantRepo.save(next);
+            }
+        }
+    }
+
+    private Map<String, Object> validate(TaOfficeInfo tenant) {
+        if (demoMode()) {
+            Map<String, Object> demo = new LinkedHashMap<String, Object>();
+            demo.put("tenantId", tenant.getTenantId());
+            demo.put("displayName", tenant.getRemarks() == null ? "Demo tenant" : tenant.getRemarks());
+            demo.put("primaryDomain", tenant.getUserId() != null && tenant.getUserId().contains("@")
+                    ? tenant.getUserId().substring(tenant.getUserId().indexOf('@') + 1) : "example.com");
+            demo.put("organizationId", tenant.getTenantId());
+            return demo;
+        }
+        tokenService.getToken(tenant);
+        Map<String, String> query = new LinkedHashMap<String, String>();
+        query.put("$select", "id,displayName,verifiedDomains");
+        JsonNode org = graph.get(tenant, "/organization", query, false);
+        JsonNode first = org.path("value").path(0);
+        if (first.isMissingNode() || first.isEmpty()) {
+            throw new GraphException(502, "GRAPH_ORG_MISSING", "Microsoft Graph returned no organization for this tenant");
+        }
+        String primaryDomain = "";
+        for (JsonNode domain : first.path("verifiedDomains")) {
+            if (domain.path("isDefault").asBoolean(false)) {
+                primaryDomain = domain.path("name").asText("");
+                break;
+            }
+        }
+        if (primaryDomain.isEmpty() && first.path("verifiedDomains").size() > 0) {
+            primaryDomain = first.path("verifiedDomains").path(0).path("name").asText("");
+        }
+        Map<String, Object> data = new LinkedHashMap<String, Object>();
+        data.put("tenantId", tenant.getTenantId());
+        data.put("displayName", first.path("displayName").asText(""));
+        data.put("primaryDomain", primaryDomain);
+        data.put("organizationId", first.path("id").asText(""));
+        return data;
+    }
+
+    private TaOfficeInfo tenant(int seqNo) {
+        Optional<TaOfficeInfo> opt = tenantRepo.findById(seqNo);
+        if (!opt.isPresent()) throw new GraphException(404, "TENANT_NOT_FOUND", "Tenant not found");
+        return opt.get();
+    }
+
+    private String adminEmail(Map<String, Object> body, String domain) {
+        String adminEmail = string(body.get("adminEmail"));
+        if (!adminEmail.isEmpty()) return adminEmail;
+        return domain.isEmpty() ? "" : "admin@" + domain;
+    }
+
+    private boolean demoMode() {
+        return environment.acceptsProfiles(Profiles.of("demo"));
+    }
+
+    private String string(Object value) {
+        return value == null ? "" : String.valueOf(value);
+    }
+}

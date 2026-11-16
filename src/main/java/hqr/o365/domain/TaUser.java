@@ -15,6 +15,8 @@ public class TaUser {
 	private int seqNo;
 	private String userId;
 	private String passwd;
+	private String role = "ADMIN";
+	private Boolean enabled = true;
 	public int getSeqNo() {
 		return seqNo;
 	}
@@ -32,5 +34,17 @@ public class TaUser {
 	}
 	public void setPasswd(String passwd) {
 		this.passwd = passwd;
+	}
+	public String getRole() {
+		return role;
+	}
+	public void setRole(String role) {
+		this.role = role;
+	}
+	public Boolean getEnabled() {
+		return enabled;
+	}
+	public void setEnabled(Boolean enabled) {
+		this.enabled = enabled;
 	}
 }

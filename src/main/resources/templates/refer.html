@@ -137,6 +137,16 @@
 		    }
 		    return randomstring;
 		}
+
+		// Prefill the invitation code from ?inviteCd=... when the new UI copies a link.
+		try {
+			var inviteCdParam = new URLSearchParams(window.location.search).get('inviteCd');
+			if (inviteCdParam) {
+				$('#inviteCd').textbox('setText', inviteCdParam);
+			}
+		} catch (e) {
+			// older browsers: ignore
+		}
 	</script>
 
 </body>

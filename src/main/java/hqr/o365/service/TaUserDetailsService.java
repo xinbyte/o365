@@ -1,7 +1,11 @@
 package hqr.o365.service;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.core.authority.AuthorityUtils;
+import java.util.ArrayList;
+import java.util.List;
+
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
@@ -21,7 +25,17 @@ public class TaUserDetailsService implements UserDetailsService{
 	public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
 		TaUser taUser = tup.findByUserId(username);
 		if(taUser!=null) {
-			return new User(username, taUser.getPasswd(),AuthorityUtils.commaSeparatedStringToAuthorityList("admin"));
+			String role = taUser.getRole() == null || taUser.getRole().trim().isEmpty()
+					? "ADMIN" : taUser.getRole().trim().toUpperCase();
+			List<GrantedAuthority> authorities = new ArrayList<GrantedAuthority>();
+			authorities.add(new SimpleGrantedAuthority("ROLE_" + role));
+			if ("ADMIN".equals(role)) {
+				authorities.add(new SimpleGrantedAuthority("ROLE_OPERATOR"));
+				authorities.add(new SimpleGrantedAuthority("ROLE_VIEWER"));
+			} else if ("OPERATOR".equals(role)) {
+				authorities.add(new SimpleGrantedAuthority("ROLE_VIEWER"));
+			}
+			return new User(username, taUser.getPasswd(), taUser.getEnabled() == null || taUser.getEnabled(), true, true, true, authorities);
 		}
 		else {
 			return null;

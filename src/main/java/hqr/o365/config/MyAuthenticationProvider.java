@@ -3,6 +3,7 @@ package hqr.o365.config;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
@@ -13,7 +14,9 @@ import org.springframework.security.web.authentication.WebAuthenticationDetails;
 import org.springframework.stereotype.Component;
 
 import hqr.o365.dao.TaMasterCdRepo;
+import hqr.o365.dao.TaUserRepo;
 import hqr.o365.domain.TaMasterCd;
+import hqr.o365.domain.TaUser;
 import hqr.o365.service.SendLoginMsgToWx;
 import hqr.o365.service.TaUserDetailsService;
 
@@ -35,6 +38,9 @@ public class MyAuthenticationProvider implements AuthenticationProvider {
 
     @Autowired
     private TaMasterCdRepo tmc;
+
+    @Autowired
+    private TaUserRepo userRepo;
     
     @Autowired
     private SendLoginMsgToWx send;
@@ -57,11 +63,25 @@ public class MyAuthenticationProvider implements AuthenticationProvider {
         if (userInfo == null) {
             throw new BadCredentialsException("用户名不存在");
         }
-        boolean flag = passwordEncoder.matches(password,passwordEncoder.encode(userInfo.getPassword()));
+        if (!userInfo.isEnabled()) {
+            throw new DisabledException("账户已禁用");
+        }
+        String storedPassword = userInfo.getPassword();
+        boolean flag = storedPassword != null && storedPassword.startsWith("$2")
+                ? passwordEncoder.matches(password, storedPassword)
+                : passwordEncoder.matches(password, passwordEncoder.encode(storedPassword == null ? "" : storedPassword));
         if (!flag) {
             throw new BadCredentialsException("密码不正确");
         }
         else {
+            if (storedPassword != null && !storedPassword.startsWith("$2")) {
+                TaUser legacy = userRepo.findByUserId(userName);
+                if (legacy != null) {
+                    legacy.setPasswd(passwordEncoder.encode(password));
+                    userRepo.save(legacy);
+                    System.out.println("Migrated legacy password to BCrypt for user " + userName);
+                }
+            }
         	System.out.println("密码正确");
         	
         	Optional<TaMasterCd> opt1 = tmc.findById("WX_CALLBACK_IND");

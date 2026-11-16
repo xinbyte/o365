@@ -23,7 +23,7 @@
 			<td colSpan="2">
 				<div id="userPwd" name="userPwd"></div>
 				<!-- 
-				<input id="userPwd" name="userPwd" class="easyui-textbox" data-options="required:true,value:'Mjj@1234',iconCls:'icon-reload'" style="width: 310px"> 
+				<input id="userPwd" name="userPwd" class="easyui-textbox" data-options="required:true,value:'CHANGE_ME',iconCls:'icon-reload'" style="width: 310px"> 
 				 -->
 			</td>
 		</tr>
@@ -45,7 +45,7 @@
 		</tr>
 	</table>
 	<script type="text/javascript" th:inline="none">
-		var defaultPwd = "Mjj@1234";
+		var defaultPwd = "CHANGE_ME";
 		$.ajax({
 		    type : "GET", 
 		    url : "/getDefaultPwd",
