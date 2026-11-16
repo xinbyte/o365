@@ -1,6 +1,8 @@
 # o365
 O365管理系统是一个以java语言开发的基于Microsoft Graph Restful API的多全局管理系统，理论上支持任何Office全局的管理(A1,A3,A1P,E3,E5等)，你可以很方便的使用它来批量添加，批量删除，批量启用，批量禁用，搜索和查看用户，绑定解绑域名，生成邀请码，邀请朋友注册，提升和收回管理员权限，更新密钥，查看订阅，分配订阅(创新用户时)，查看单全局或多全局报告，登录同时需要微信许可（此功能默认关闭）
 
+> 新前端（React `/app/`）的功能状态、真实后端对接情况、mock 清单与执行计划见 [`docs/frontend-backend-status-2026-11.md`](docs/frontend-backend-status-2026-11.md)。发布、E2E 与回滚检查见 [`docs/release-checklist-2026-11.md`](docs/release-checklist-2026-11.md)。
+
 ## 最低环境需求
 | 类型 | - |
 | ---- | ----|
