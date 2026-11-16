@@ -214,6 +214,47 @@ https://<host>:18443/app/
 | `TLS_CN` | `o365.local` | 自签证书 CN |
 | `TLS_DAYS` | `825` | 自签证书有效天数 |
 | `SESSION_COOKIE_SECURE` | `false` | 反代 HTTPS 时设为 `true`；原生 TLS 自动为 `true` |
+| `TZ` | `UTC` | JVM/日志时区；例如 `Asia/Shanghai` |
+| `APP_MEMORY_LIMIT` | `1g` | 容器内存上限；JVM 按该值计算堆 |
+| `APP_CPUS` | `2.0` | 容器 CPU 上限 |
+| `JAVA_OPTS` | 空 | 留空使用镜像内置参数；设置后整体替换 |
+| `DB_POOL_MAX` | `5` | Hikari 最大连接数 |
+| `DB_POOL_MIN` | `1` | Hikari 最小空闲连接数 |
+| `TOMCAT_THREADS_MAX` | `100` | Tomcat 最大请求线程数 |
+| `TOMCAT_THREADS_MIN_SPARE` | `10` | Tomcat 最小空闲线程数 |
+
+### 3.5 资源与运行参数
+
+Compose 默认已经启用：
+
+- 运行用户 `o365`，UID/GID `10001`，Java 进程不以 root 运行
+- 容器内存上限 `1g`，CPU 上限 `2.0`
+- 只读根文件系统，`/tmp` 使用 64 MB tmpfs
+- `no-new-privileges`
+- Docker 日志轮转：单文件 10 MB，保留 3 个
+- `stop_grace_period: 30s`，配合 Spring Boot graceful shutdown
+
+镜像内置 JVM 默认参数：
+
+```text
+-XX:MaxRAMPercentage=70
+-XX:InitialRAMPercentage=20
+-XX:+UseG1GC
+-XX:+ExitOnOutOfMemoryError
+-Dfile.encoding=UTF-8
+-Djava.awt.headless=true
+-Duser.timezone=${TZ}
+```
+
+一般不需要设置 `-Xmx`。如果覆盖 `JAVA_OPTS`，应保留合适的 `MaxRAMPercentage`，或者自行设置 `-Xmx`。
+
+使用宿主机 bind mount 时，需要让 UID `10001` 可写数据目录：
+
+```bash
+sudo chown -R 10001:10001 /srv/o365/data
+```
+
+如果使用 `TLS_MODE=provided`，证书文件也必须对 UID `10001` 可读。只读根文件系统意味着应用只能写 `/data` 和 `/tmp`；自定义部署时请保留这两个可写路径。
 
 ---
 

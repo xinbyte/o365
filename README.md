@@ -119,15 +119,36 @@ O365管理系统是一个以java语言开发的基于Microsoft Graph Restful API
   以上6个参数的设置请参考word文档, https://github.com/vanyouseea/o365/blob/master/docs/%E9%85%8D%E7%BD%AE%E5%BE%AE%E4%BF%A1%E5%93%8D%E5%BA%94.docx  
   **请谨慎使用，此6个变量的配置非必须，只是为了增强管理员账号的安全，如果未通过，请立即把WX_CALLBACK_IND设为N，避免把自己关外面**
 
-# Docker 
-### 基于v1.9.0版的docker
-```bash
-docker pull vanyouseea/o365
-docker run -d -p 9527:9527 vanyouseea/o365
+# Docker
 
-#如果你之前使用过，但是不想手动迁移数据，那么可以这样做，/root/o365/data是你本地的文件夹
-#建议使用这种方法，以后你如果想要迁移数据，直接拷贝/root/o365/data文件就行了
-docker run -d -p 9527:9527 -v /root/o365/data:/data vanyouseea/o365
+单容器同时提供 React `/app/` 和 API `/api/v1`：
+
+```bash
+docker compose -f deploy/docker-compose.yml up -d --build
 ```
-### 手动构建master分支的docker  
-docker build -t vanyouseea/o365 https://github.com/vanyouseea/o365.git#master  
+
+访问 `http://<host>:18081/app/`，首次打开使用 First-time setup 创建管理员。
+
+常用配置：
+
+```text
+APP_PORT=18081
+APP_MEMORY_LIMIT=1g
+APP_CPUS=2.0
+TZ=Asia/Shanghai
+SESSION_COOKIE_SECURE=true   # 反向代理 HTTPS 时
+```
+
+运行镜像使用 Alpine JRE，非 root（UID/GID `10001`），根文件系统只读；仅 `/data` 和 `/tmp` 可写。使用 bind mount 时需执行：
+
+```bash
+sudo chown -R 10001:10001 /path/to/o365/data
+```
+
+Demo：
+
+```bash
+docker compose -f deploy/docker-compose.demo.yml up -d --build
+```
+
+访问 `http://<host>:18082/app/`。完整部署、原生 TLS 和反向代理配置见 [`docs/https-deployment.md`](docs/https-deployment.md)。
