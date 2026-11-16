@@ -18,6 +18,13 @@ services:
       TLS_KEY_ALIAS: "${TLS_KEY_ALIAS:-o365}"
       TLS_CN: "${TLS_CN:-o365.local}"
       TLS_DAYS: "${TLS_DAYS:-825}"
+      TZ: "${TZ:-UTC}"
+      # Leave empty to use the container's tuned defaults.
+      JAVA_OPTS: "${JAVA_OPTS:-}"
+      DB_POOL_MAX: "${DB_POOL_MAX:-5}"
+      DB_POOL_MIN: "${DB_POOL_MIN:-1}"
+      TOMCAT_THREADS_MAX: "${TOMCAT_THREADS_MAX:-100}"
+      TOMCAT_THREADS_MIN_SPARE: "${TOMCAT_THREADS_MIN_SPARE:-10}"
     volumes:
       - o365-real-data:/data
     ports:
@@ -25,6 +32,21 @@ services:
       # Native TLS: APP_PORT=18443 APP_CONTAINER_PORT=8443 ...
       - "${APP_PORT:-18081}:${APP_CONTAINER_PORT:-9527}"
     restart: unless-stopped
+    # Keep the JVM and its caches bounded. The app currently idles around
+    # 500 MB; 1 GB leaves headroom while preventing host-wide memory pressure.
+    mem_limit: "${APP_MEMORY_LIMIT:-1g}"
+    cpus: "${APP_CPUS:-2.0}"
+    stop_grace_period: 30s
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   o365-real-data:
