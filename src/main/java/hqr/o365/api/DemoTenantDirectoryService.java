@@ -107,6 +107,24 @@ public class DemoTenantDirectoryService implements TenantDirectoryService {
         TaUserSnapshot user = opt.get();
         if (body.get("status") != null) user.setStatus(string(body.get("status")));
         if (body.get("role") != null) user.setRole(string(body.get("role")));
+        if (body.containsKey("displayName")) user.setDisplayName(string(body.get("displayName")));
+        if (body.containsKey("givenName")) user.setGivenName(string(body.get("givenName")));
+        if (body.containsKey("surname")) user.setSurname(string(body.get("surname")));
+        if (body.containsKey("jobTitle")) user.setJobTitle(string(body.get("jobTitle")));
+        if (body.containsKey("department")) user.setDepartment(string(body.get("department")));
+        if (body.containsKey("officeLocation")) user.setOfficeLocation(string(body.get("officeLocation")));
+        if (body.containsKey("mobilePhone")) user.setMobilePhone(string(body.get("mobilePhone")));
+        if (body.containsKey("businessPhones")) user.setBusinessPhones(joinPhones(body.get("businessPhones")));
+        if (body.containsKey("location")) user.setLocation(string(body.get("location")));
+        if (body.containsKey("preferredLanguage")) user.setPreferredLanguage(string(body.get("preferredLanguage")));
+        if (body.containsKey("city")) user.setCity(string(body.get("city")));
+        if (body.containsKey("state")) user.setState(string(body.get("state")));
+        if (body.containsKey("country")) user.setCountry(string(body.get("country")));
+        if (body.containsKey("postalCode")) user.setPostalCode(string(body.get("postalCode")));
+        if (body.containsKey("streetAddress")) user.setStreetAddress(string(body.get("streetAddress")));
+        if (body.containsKey("companyName")) user.setCompanyName(string(body.get("companyName")));
+        if (body.containsKey("employeeId")) user.setEmployeeId(string(body.get("employeeId")));
+        if (body.containsKey("employeeType")) user.setEmployeeType(string(body.get("employeeType")));
         snapshotRepo.save(user);
         return Collections.singletonMap("data", userDto(seqNo, user));
     }
@@ -249,9 +267,33 @@ public class DemoTenantDirectoryService implements TenantDirectoryService {
         dto.put("licenseIds", licenseIds);
         dto.put("role", user.getRole() == null ? "—" : user.getRole());
         dto.put("location", user.getLocation());
+        dto.put("givenName", user.getGivenName());
+        dto.put("surname", user.getSurname());
+        dto.put("jobTitle", user.getJobTitle());
+        dto.put("department", user.getDepartment());
+        dto.put("officeLocation", user.getOfficeLocation());
+        dto.put("mobilePhone", user.getMobilePhone());
+        dto.put("mail", user.getMail());
+        dto.put("preferredLanguage", user.getPreferredLanguage());
+        dto.put("city", user.getCity());
+        dto.put("state", user.getState());
+        dto.put("country", user.getCountry());
+        dto.put("postalCode", user.getPostalCode());
+        dto.put("streetAddress", user.getStreetAddress());
+        dto.put("companyName", user.getCompanyName());
+        dto.put("employeeId", user.getEmployeeId());
+        dto.put("employeeType", user.getEmployeeType());
+        dto.put("userType", user.getUserType());
+        List<String> businessPhones = new ArrayList<String>();
+        if (user.getBusinessPhones() != null && !user.getBusinessPhones().isEmpty()) {
+            for (String phone : user.getBusinessPhones().split(",")) {
+                if (!phone.trim().isEmpty()) businessPhones.add(phone.trim());
+            }
+        }
+        dto.put("businessPhones", businessPhones);
         dto.put("lastSignIn", user.getLastSignIn());
         dto.put("created", user.getCreated());
-        dto.put("initials", initials(user.getDisplayName()));
+        dto.put("initials", initials(user.getDisplayName() == null ? "User" : user.getDisplayName()));
         dto.put("color", COLORS[Math.abs(user.getSnapshotId().hashCode()) % COLORS.length]);
         return dto;
     }
@@ -268,6 +310,20 @@ public class DemoTenantDirectoryService implements TenantDirectoryService {
         body.put("data", rows);
         body.put("meta", meta);
         return body;
+    }
+
+    private String joinPhones(Object value) {
+        if (value instanceof List) {
+            StringBuilder builder = new StringBuilder();
+            for (Object item : (List<?>) value) {
+                String phone = string(item).trim();
+                if (phone.isEmpty()) continue;
+                if (builder.length() > 0) builder.append(',');
+                builder.append(phone);
+            }
+            return builder.toString();
+        }
+        return string(value);
     }
 
     private String string(Object value) {

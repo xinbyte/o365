@@ -283,8 +283,14 @@ public class ApiController {
     public Map<String, Object> updateUser(@PathVariable int seqNo, @PathVariable String userId,
                                           @RequestBody Map<String, Object> body) {
         Map<String, Object> result = directory.updateUser(seqNo, userId, body);
-        String detail = body.containsKey("role") ? "Role set to " + string(body.get("role"))
-                : "Status set to " + string(body.get("status"));
+        String detail;
+        if (body.containsKey("role")) {
+            detail = "Role set to " + string(body.get("role"));
+        } else if (body.containsKey("status")) {
+            detail = "Status set to " + string(body.get("status"));
+        } else {
+            detail = "Profile updated";
+        }
         audit.success(String.valueOf(seqNo), "user.update", userId, detail);
         return result;
     }
@@ -543,8 +549,7 @@ public class ApiController {
         dto.put("startDt", invite.getStartDt());
         dto.put("suffix", invite.getSuffix());
         dto.put("seqNo", invite.getSeqNo());
-        dto.put("result", invite.getResult());
-        dto.put("link", "/refer.html?inviteCd=" + invite.getInviteId());
+        dto.put("link", "/app/refer?inviteCd=" + invite.getInviteId());
         return dto;
     }
 
@@ -1211,7 +1216,14 @@ public class ApiController {
 
     private String csv(String value) {
         if (value == null) return "";
-        return "\"" + value.replace("\"", "\"\"") + "\"";
+        String safe = value;
+        if (!safe.isEmpty()) {
+            char first = safe.charAt(0);
+            if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r') {
+                safe = "'" + safe;
+            }
+        }
+        return "\"" + safe.replace("\"", "\"\"") + "\"";
     }
 
     private boolean contains(String value, String needle) {

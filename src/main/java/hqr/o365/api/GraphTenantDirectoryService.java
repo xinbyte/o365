@@ -57,7 +57,7 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
 
     private static final String[] COLORS = {"#0F6CBD", "#8764B8", "#C50F1F", "#038387", "#107C10", "#F7630C"};
     private static final String DEFAULT_ROLE = "62e90394-69f5-4237-9190-012177145e10";
-    private static final String USER_SELECT = "id,displayName,userPrincipalName,accountEnabled,usageLocation,assignedLicenses,mail,createdDateTime";
+    private static final String USER_SELECT = "id,displayName,givenName,surname,userPrincipalName,accountEnabled,usageLocation,assignedLicenses,mail,businessPhones,mobilePhone,jobTitle,department,officeLocation,preferredLanguage,city,state,country,postalCode,streetAddress,companyName,employeeId,employeeType,userType,createdDateTime";
     private static final String USER_SELECT_SIGN_IN = USER_SELECT + ",signInActivity";
 
     private static final class Catalog {
@@ -286,11 +286,33 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
     @Override
     public Map<String, Object> updateUser(int seqNo, String userId, Map<String, Object> body) {
         TaOfficeInfo tenant = tenant(seqNo);
+        Map<String, Object> patch = new LinkedHashMap<String, Object>();
         if (body.get("status") != null) {
             String status = string(body.get("status"));
             boolean enabled = "Enabled".equalsIgnoreCase(status) || "true".equalsIgnoreCase(status);
-            Map<String, Object> patch = new LinkedHashMap<String, Object>();
             patch.put("accountEnabled", enabled);
+        }
+        putIfPresent(patch, body, "displayName", "displayName");
+        putIfPresent(patch, body, "givenName", "givenName");
+        putIfPresent(patch, body, "surname", "surname");
+        putIfPresent(patch, body, "jobTitle", "jobTitle");
+        putIfPresent(patch, body, "department", "department");
+        putIfPresent(patch, body, "officeLocation", "officeLocation");
+        putIfPresent(patch, body, "mobilePhone", "mobilePhone");
+        putIfPresent(patch, body, "usageLocation", "location");
+        putIfPresent(patch, body, "preferredLanguage", "preferredLanguage");
+        putIfPresent(patch, body, "city", "city");
+        putIfPresent(patch, body, "state", "state");
+        putIfPresent(patch, body, "country", "country");
+        putIfPresent(patch, body, "postalCode", "postalCode");
+        putIfPresent(patch, body, "streetAddress", "streetAddress");
+        putIfPresent(patch, body, "companyName", "companyName");
+        putIfPresent(patch, body, "employeeId", "employeeId");
+        putIfPresent(patch, body, "employeeType", "employeeType");
+        if (body.containsKey("businessPhones")) {
+            patch.put("businessPhones", phoneList(body.get("businessPhones")));
+        }
+        if (!patch.isEmpty()) {
             graph.patch(tenant, "/users/" + userId, patch);
         }
         if (body.get("role") != null) {
@@ -304,7 +326,39 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         dto.put("id", userId);
         dto.put("status", body.get("status"));
         dto.put("role", body.get("role"));
+        dto.put("profileUpdated", !patch.isEmpty());
         return Collections.singletonMap("data", dto);
+    }
+
+    private void putIfPresent(Map<String, Object> patch, Map<String, Object> body, String graphField, String bodyField) {
+        if (!body.containsKey(bodyField)) return;
+        String value = string(body.get(bodyField)).trim();
+        if (graphField.equals("displayName") && value.isEmpty()) {
+            throw new GraphException(400, "INVALID_DISPLAY_NAME", "displayName cannot be empty");
+        }
+        if (graphField.equals("usageLocation")) {
+            if (value.isEmpty()) return;
+            if (value.length() != 2) {
+                throw new GraphException(400, "INVALID_USAGE_LOCATION", "usageLocation must be a two-letter country code");
+            }
+        }
+        patch.put(graphField, value);
+    }
+
+    private List<String> phoneList(Object value) {
+        List<String> phones = new ArrayList<String>();
+        if (value instanceof List) {
+            for (Object item : (List<?>) value) {
+                String phone = string(item).trim();
+                if (!phone.isEmpty()) phones.add(phone);
+            }
+        } else {
+            for (String item : string(value).split(",")) {
+                String phone = item.trim();
+                if (!phone.isEmpty()) phones.add(phone);
+            }
+        }
+        return phones;
     }
 
     @Override
@@ -1021,6 +1075,29 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         dto.put("licenseIds", licenseIds);
         dto.put("role", roles.containsKey(id) ? roles.get(id) : "—");
         dto.put("location", user.path("usageLocation").asText(""));
+        dto.put("givenName", user.path("givenName").asText(""));
+        dto.put("surname", user.path("surname").asText(""));
+        dto.put("jobTitle", user.path("jobTitle").asText(""));
+        dto.put("department", user.path("department").asText(""));
+        dto.put("officeLocation", user.path("officeLocation").asText(""));
+        dto.put("mobilePhone", user.path("mobilePhone").asText(""));
+        dto.put("mail", user.path("mail").asText(""));
+        dto.put("preferredLanguage", user.path("preferredLanguage").asText(""));
+        dto.put("city", user.path("city").asText(""));
+        dto.put("state", user.path("state").asText(""));
+        dto.put("country", user.path("country").asText(""));
+        dto.put("postalCode", user.path("postalCode").asText(""));
+        dto.put("streetAddress", user.path("streetAddress").asText(""));
+        dto.put("companyName", user.path("companyName").asText(""));
+        dto.put("employeeId", user.path("employeeId").asText(""));
+        dto.put("employeeType", user.path("employeeType").asText(""));
+        dto.put("userType", user.path("userType").asText(""));
+        List<String> phones = new ArrayList<String>();
+        for (JsonNode phone : user.path("businessPhones")) {
+            String value = phone.asText("");
+            if (!value.isEmpty()) phones.add(value);
+        }
+        dto.put("businessPhones", phones);
         String lastSignIn = user.path("signInActivity").path("lastSignInDateTime").asText("");
         dto.put("lastSignIn", lastSignIn.isEmpty() ? "—" : lastSignIn);
         dto.put("created", user.path("createdDateTime").asText(""));

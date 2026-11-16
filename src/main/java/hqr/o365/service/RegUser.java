@@ -5,6 +5,7 @@ import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import hqr.o365.dao.TaMasterCdRepo;
@@ -20,9 +21,16 @@ public class RegUser {
 	
 	@Autowired
 	private TaMasterCdRepo tmc;
-	
+
+	@Autowired
+	private PasswordEncoder passwordEncoder;
+
 	@CacheEvict(value={"cacheTaUser","cacheGlobalInd"}, allEntries = true)
 	public void save(TaUser user) {
+		String password = user.getPasswd();
+		if (password != null && !password.startsWith("$2")) {
+			user.setPasswd(passwordEncoder.encode(password));
+		}
 		tur.save(user);
 		//stop reg the admin user
 		Optional<TaMasterCd> opt = tmc.findById("GLOBAL_REG");

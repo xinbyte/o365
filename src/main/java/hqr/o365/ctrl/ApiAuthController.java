@@ -29,7 +29,12 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import hqr.o365.config.RateLimitService;
 import hqr.o365.config.StepUpFilter;
+import hqr.o365.dao.TaUserRepo;
+import hqr.o365.domain.TaUser;
+import hqr.o365.service.GetGlobalInd;
+import hqr.o365.service.RegUser;
 
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -41,7 +46,53 @@ public class ApiAuthController {
     @Autowired
     private Environment environment;
 
+    @Autowired
+    private RateLimitService rateLimitService;
+
+    @Autowired
+    private TaUserRepo userRepo;
+
+    @Autowired
+    private GetGlobalInd globalIndicator;
+
+    @Autowired
+    private RegUser regUser;
+
     private final SecurityContextRepository contextRepository = new HttpSessionSecurityContextRepository();
+
+    @GetMapping("/setup")
+    public Map<String, Object> setupStatus() {
+        Map<String, Object> data = new LinkedHashMap<String, Object>();
+        data.put("available", setupAvailable());
+        return Collections.singletonMap("data", data);
+    }
+
+    @PostMapping("/setup")
+    public ResponseEntity<Map<String, Object>> setup(@RequestBody Map<String, String> body,
+                                                     HttpServletRequest request) {
+        if (!setupAvailable()) {
+            return ResponseEntity.status(403).body(error("SETUP_CLOSED", "First-time setup is no longer available"));
+        }
+        String ip = clientIp(request);
+        if (!rateLimitService.allow("setup:" + ip, 5, 10 * 60 * 1000L)) {
+            return ResponseEntity.status(429).body(error("RATE_LIMITED", "Too many setup attempts. Try again later."));
+        }
+        String username = trim(body.get("username"));
+        String password = body.get("password");
+        if (username.isEmpty() || password == null || password.length() < 8) {
+            return ResponseEntity.badRequest().body(error("INVALID_REQUEST", "username and a password of at least 8 characters are required"));
+        }
+        if (userRepo.findByUserId(username) != null) {
+            return ResponseEntity.status(409).body(error("USERNAME_TAKEN", "Username already exists"));
+        }
+        TaUser user = new TaUser();
+        user.setUserId(username);
+        user.setPasswd(password);
+        user.setRole("ADMIN");
+        user.setEnabled(true);
+        regUser.save(user);
+        return ResponseEntity.ok(Collections.singletonMap("data", Collections.singletonMap("ok", true)));
+    }
 
     @PostMapping("/login")
     public ResponseEntity<Map<String, Object>> login(@RequestBody Map<String, String> body,
@@ -52,6 +103,10 @@ public class ApiAuthController {
         if (username == null || password == null) {
             return ResponseEntity.badRequest().body(error("INVALID_REQUEST", "username and password are required"));
         }
+        String ip = clientIp(request);
+        if (!rateLimitService.allow("login:" + ip + ":" + username, 10, 5 * 60 * 1000L)) {
+            return ResponseEntity.status(429).body(error("RATE_LIMITED", "Too many login attempts. Try again later."));
+        }
         try {
             UsernamePasswordAuthenticationToken token = new UsernamePasswordAuthenticationToken(username, password);
             token.setDetails(new WebAuthenticationDetails(request));
@@ -59,6 +114,8 @@ public class ApiAuthController {
             SecurityContext context = SecurityContextHolder.createEmptyContext();
             context.setAuthentication(authentication);
             SecurityContextHolder.setContext(context);
+            request.getSession(true);
+            request.changeSessionId();
             contextRepository.saveContext(context, request, response);
             request.getSession(true).removeAttribute(StepUpFilter.SESSION_KEY);
             return ResponseEntity.ok(Collections.singletonMap("data", user(authentication)));
@@ -85,6 +142,9 @@ public class ApiAuthController {
         String password = body.get("password");
         if (password == null || password.isEmpty()) {
             return ResponseEntity.badRequest().body(error("INVALID_REQUEST", "password is required"));
+        }
+        if (!rateLimitService.allow("stepup:" + current.getName(), 10, 5 * 60 * 1000L)) {
+            return ResponseEntity.status(429).body(error("RATE_LIMITED", "Too many re-authentication attempts. Try again later."));
         }
         try {
             authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(current.getName(), password));
@@ -146,6 +206,22 @@ public class ApiAuthController {
             values.add("platform.write");
         }
         return values;
+    }
+
+    private boolean setupAvailable() {
+        return userRepo.count() == 0 && "Y".equals(globalIndicator.getIndicator());
+    }
+
+    private String clientIp(HttpServletRequest request) {
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.trim().isEmpty()) {
+            return forwarded.split(",")[0].trim();
+        }
+        return request.getRemoteAddr() == null ? "unknown" : request.getRemoteAddr();
+    }
+
+    private String trim(String value) {
+        return value == null ? "" : value.trim();
     }
 
     private Map<String, Object> error(String code, String message) {

@@ -50,12 +50,36 @@ public class GraphUsageReportService {
         TaOfficeInfo tenant = tenant(seqNo);
         if (demoMode()) throw new GraphException(501, "DEMO_MODE", "Usage reports are disabled in demo mode");
         if ("mailbox".equalsIgnoreCase(type)) {
-            return graph.getText(tenant, "/reports/getMailboxUsageDetail(period='D7')", null);
+            return sanitizeCsv(graph.getText(tenant, "/reports/getMailboxUsageDetail(period='D7')", null));
         }
         if ("onedrive".equalsIgnoreCase(type)) {
-            return graph.getText(tenant, "/reports/getOneDriveUsageAccountDetail(period='D7')", null);
+            return sanitizeCsv(graph.getText(tenant, "/reports/getOneDriveUsageAccountDetail(period='D7')", null));
         }
         throw new GraphException(400, "UNSUPPORTED_USAGE_REPORT", "Usage report must be mailbox or onedrive");
+    }
+
+    private String sanitizeCsv(String raw) {
+        try {
+            List<List<String>> rows = parse(raw);
+            StringBuilder out = new StringBuilder();
+            for (List<String> row : rows) {
+                for (int i = 0; i < row.size(); i++) {
+                    if (i > 0) out.append(',');
+                    String value = row.get(i);
+                    if (value != null && !value.isEmpty()) {
+                        char first = value.charAt(0);
+                        if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r') {
+                            value = "'" + value;
+                        }
+                    }
+                    out.append('"').append(value == null ? "" : value.replace("\"", "\"\"")).append('"');
+                }
+                out.append('\n');
+            }
+            return out.toString();
+        } catch (Exception ignored) {
+            return raw;
+        }
     }
 
     private Map<String, Object> mailbox(TaOfficeInfo tenant) {

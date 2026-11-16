@@ -22,7 +22,7 @@ public class ApiAuthenticationEntryPoint implements AuthenticationEntryPoint {
             response.setContentType("application/json;charset=UTF-8");
             response.getWriter().write("{\"data\":null,\"error\":{\"code\":\"UNAUTHORIZED\",\"message\":\"Authentication required\"}}");
         } else {
-            response.sendRedirect(request.getContextPath() + "/loginPage");
+            response.sendRedirect(request.getContextPath() + "/app/");
         }
     }
 }

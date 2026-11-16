@@ -26,15 +26,21 @@ public class ApiExceptionHandler {
     public ResponseEntity<Map<String, Object>> graphError(GraphException ex, HttpServletRequest request) {
         int status = ex.getStatus();
         String code = ex.getCode();
-        String message = ex.getMessage();
+        String originalMessage = ex.getMessage();
+        String message;
         if (status == 401 || status == 403) {
             status = 502;
             code = "GRAPH_AUTH_FAILED";
-            message = "Microsoft Graph rejected the tenant credentials or permissions. " + message;
-        } else if (status < 400 || status > 599) {
-            status = 502;
+            message = "Microsoft Graph rejected the tenant credentials or permissions.";
+        } else if (status == 404) {
+            message = "Microsoft Graph resource was not found.";
+        } else if (status >= 400 && status <= 499) {
+            message = "Microsoft Graph rejected the request.";
+        } else {
+            if (status < 400 || status > 599) status = 502;
+            message = "Microsoft Graph is temporarily unavailable.";
         }
-        recordFailure(request, message);
+        recordFailure(request, originalMessage);
         Map<String, Object> error = new LinkedHashMap<String, Object>();
         error.put("code", code);
         error.put("message", message);

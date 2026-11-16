@@ -7,7 +7,9 @@ import java.util.List;
 import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
@@ -47,6 +49,11 @@ public class DemoDataInitializer implements CommandLineRunner {
     @Autowired private TaUserSnapshotRepo snapshotRepo;
     @Autowired private TaMasterCdRepo masterRepo;
 
+    @Autowired private PasswordEncoder passwordEncoder;
+
+    @Value("${DEMO_MODE_ENABLED:false}")
+    private boolean demoModeEnabled;
+
     private static final String[] NAMES = {
         "Contoso", "Fabrikam", "Northwind", "Adventure Works", "Woodgrove Bank"
     };
@@ -67,10 +74,15 @@ public class DemoDataInitializer implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
+        if (!demoModeEnabled) {
+            throw new IllegalStateException("The demo profile requires DEMO_MODE_ENABLED=true");
+        }
         if (userRepo.findByUserId("admin") == null) {
             TaUser admin = new TaUser();
             admin.setUserId("admin");
-            admin.setPasswd("demo123");
+            admin.setPasswd(passwordEncoder.encode("demo123"));
+            admin.setRole("ADMIN");
+            admin.setEnabled(true);
             userRepo.save(admin);
         }
         Optional<TaMasterCd> reg = masterRepo.findById("GLOBAL_REG");
@@ -85,7 +97,6 @@ public class DemoDataInitializer implements CommandLineRunner {
             for (int i = 0; i < NAMES.length; i++) {
                 TaOfficeInfo tenant = new TaOfficeInfo();
                 tenant.setUserId("admin@" + SLUGS[i] + ".com");
-                tenant.setPasswd("demo");
                 tenant.setTenantId("00000000-0000-4000-8000-" + String.format("%012d", i + 1));
                 tenant.setAppId("11111111-1111-4111-8111-" + String.format("%012d", i + 1));
                 tenant.setSecretId("demo-secret-" + (i + 1));
