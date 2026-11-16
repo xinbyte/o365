@@ -263,7 +263,6 @@ public class ScanAppStatusService implements SchedulingConfigurer{
 						}
 					}
 					
-					//checkSPO(taAppRpt, accessToken);
 					System.out.println("SPO for "+taAppRpt.getTenantId()+ " is "+taAppRpt.getSpo());
 					
 					taAppRpt.setRptDt(new Date());

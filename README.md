@@ -14,113 +14,53 @@
 
 ## Docker 安装
 
+安装端只拉取已发布的运行镜像，不编译源码：
+
 ```bash
-docker compose -f deploy/docker-compose.yml up -d --build
+docker compose -f deploy/docker-compose.yml pull
+docker compose -f deploy/docker-compose.yml up -d
 ```
+
+默认镜像为 `vanyouseea/o365:latest`。如使用自己的 Docker Hub，修改 [`deploy/docker-compose.yml`](deploy/docker-compose.yml) 中的 `image`。
 
 访问 `http://<host>:18081/app/`。空库首次访问使用 **First-time setup** 创建管理员；邀请链接为 `/app/refer?inviteCd=...`。
 
 更新、日志、停止：
 
 ```bash
-docker compose -f deploy/docker-compose.yml up -d --build
+docker compose -f deploy/docker-compose.yml pull
+docker compose -f deploy/docker-compose.yml up -d
 docker compose -f deploy/docker-compose.yml logs -f backend
 docker compose -f deploy/docker-compose.yml down
 ```
 
-### 环境变量
+### 配置
 
-| 变量 | 默认值 | 说明 |
+直接修改 [`deploy/docker-compose.yml`](deploy/docker-compose.yml)，不需要额外的 `.env` 文件。
+
+常用项：
+
+| 位置 | 默认值 | 说明 |
 |---|---|---|
-| `APP_PORT` | `18081` | 宿主机端口 |
-| `APP_CONTAINER_PORT` | `9527` | 容器端口；原生 TLS 设为 `8443` |
-| `APP_MEMORY_LIMIT` | `1g` | 容器内存上限 |
-| `APP_CPUS` | `2.0` | 容器 CPU 上限 |
-| `TZ` | `UTC` | JVM/日志时区，如 `Asia/Shanghai` |
-| `SESSION_COOKIE_SECURE` | `false` | 反代 HTTPS 时设为 `true` |
-| `TLS_ENABLED` | `false` | 开启应用原生 TLS |
-| `TLS_MODE` | `self-signed` | `self-signed` 或 `provided` |
-| `TLS_KEY_STORE` | `/data/tls/o365.p12` | PKCS12 证书路径 |
-| `TLS_KEY_STORE_PASSWORD` | `CHANGE_ME` | 证书密码，生产必须修改 |
-| `TLS_KEY_STORE_TYPE` | `PKCS12` | keystore 类型 |
-| `TLS_KEY_ALIAS` | `o365` | 证书别名 |
-| `TLS_CN` | `o365.local` | 自签证书 CN |
-| `TLS_DAYS` | `825` | 自签证书有效天数 |
-| `JAVA_OPTS` | 空 | 留空使用镜像默认 JVM 参数 |
-| `DB_POOL_MAX` | `5` | Hikari 最大连接数 |
-| `DB_POOL_MIN` | `1` | Hikari 最小空闲连接数 |
-| `TOMCAT_THREADS_MAX` | `100` | Tomcat 最大线程数 |
-| `TOMCAT_THREADS_MIN_SPARE` | `10` | Tomcat 最小空闲线程数 |
+| `ports` | `"18081:9527"` | 宿主机端口；原生 TLS 改为 `"18443:8443"` |
+| `mem_limit` | `1g` | 容器内存上限 |
+| `cpus` | `2.0` | 容器 CPU 上限 |
+| `environment.TZ` | `UTC` | 时区，如 `Asia/Shanghai` |
+| `environment.SESSION_COOKIE_SECURE` | `false` | 反向代理 HTTPS 时改为 `true` |
+| `environment.TLS_ENABLED` | `false` | 开启应用原生 TLS |
+| `volumes` | `o365-real-data:/data` | 数据、证书和备份目录 |
 
-### 注意事项
+### HTTPS
 
-- `TLS_KEY_STORE_PASSWORD` 默认值仅用于测试，生产必须修改。
-- `TLS_MODE=provided` 时，证书文件必须对容器内 UID `10001` 可读。
-- 根文件系统只读，只有 `/data` 和 `/tmp` 可写；数据、证书和备份都在 `/data`。
-- 使用 bind mount 时，需要让 UID `10001` 可写数据目录：
-  ```bash
-  sudo chown -R 10001:10001 /path/to/o365/data
-  ```
-- `APP_MEMORY_LIMIT` 建议不低于 `768m`；`JAVA_OPTS` 留空即可，手动覆盖时需保留合适的 `MaxRAMPercentage` 或设置 `-Xmx`。
-- 公网部署必须使用 HTTPS 反代，并设置 `SESSION_COOKIE_SECURE=true`；不要直接暴露 `9527`。
-- H2 只适合单实例；升级/迁移前备份 `/data`，不要同时运行多个实例。
-- Demo 仅用于测试，不要使用 `admin / demo123` 作为生产凭据。
+建议用 Nginx/Caddy 终止 TLS。把 `deploy/docker-compose.yml` 中的 `SESSION_COOKIE_SECURE` 改为 `"true"`，然后重启 Compose。
 
-完整的 HTTPS、反代和原生 TLS 配置见 [`docs/https-deployment.md`](docs/https-deployment.md)。
-
-### 完整 Compose
-
-仓库已包含 `deploy/docker-compose.yml`，内容如下。该文件位于 `deploy/`，所以 `context: ..` 指向仓库根目录；如果保存到仓库根目录，请改为 `context: .`。
-
-```yaml
-services:
-  backend:
-    build:
-      context: ..
-      dockerfile: Dockerfile
-    environment:
-      SESSION_COOKIE_SECURE: "${SESSION_COOKIE_SECURE:-false}"
-      TLS_ENABLED: "${TLS_ENABLED:-false}"
-      TLS_MODE: "${TLS_MODE:-self-signed}"
-      TLS_KEY_STORE: "${TLS_KEY_STORE:-/data/tls/o365.p12}"
-      TLS_KEY_STORE_PASSWORD: "${TLS_KEY_STORE_PASSWORD:-CHANGE_ME}"
-      TLS_KEY_STORE_TYPE: "${TLS_KEY_STORE_TYPE:-PKCS12}"
-      TLS_KEY_ALIAS: "${TLS_KEY_ALIAS:-o365}"
-      TLS_CN: "${TLS_CN:-o365.local}"
-      TLS_DAYS: "${TLS_DAYS:-825}"
-      TZ: "${TZ:-UTC}"
-      JAVA_OPTS: "${JAVA_OPTS:-}"
-      DB_POOL_MAX: "${DB_POOL_MAX:-5}"
-      DB_POOL_MIN: "${DB_POOL_MIN:-1}"
-      TOMCAT_THREADS_MAX: "${TOMCAT_THREADS_MAX:-100}"
-      TOMCAT_THREADS_MIN_SPARE: "${TOMCAT_THREADS_MIN_SPARE:-10}"
-    volumes:
-      - o365-real-data:/data
-    ports:
-      - "${APP_PORT:-18081}:${APP_CONTAINER_PORT:-9527}"
-    restart: unless-stopped
-    mem_limit: "${APP_MEMORY_LIMIT:-1g}"
-    cpus: "${APP_CPUS:-2.0}"
-    stop_grace_period: 30s
-    read_only: true
-    tmpfs:
-      - /tmp:size=64m,mode=1777
-    security_opt:
-      - no-new-privileges:true
-    logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "3"
-
-volumes:
-  o365-real-data:
-```
+反向代理、原生 TLS 和证书配置见 [`docs/https-deployment.md`](docs/https-deployment.md)。
 
 ## Demo
 
 ```bash
-docker compose -f deploy/docker-compose.demo.yml up -d --build
+docker compose -f deploy/docker-compose.demo.yml pull
+docker compose -f deploy/docker-compose.demo.yml up -d
 ```
 
 访问 `http://<host>:18082/app/`。
@@ -130,7 +70,22 @@ docker compose -f deploy/docker-compose.demo.yml up -d --build
 密码：demo123
 ```
 
-Demo 固定使用 `SPRING_PROFILES_ACTIVE=demo` 和 `DEMO_MODE_ENABLED=true`，只读写本地快照数据，不调用 Microsoft Graph；不要用于生产。
+Demo 只读写本地快照数据，不调用 Microsoft Graph；不要用于生产。
+
+## 构建
+
+构建不是安装步骤，仅用于发布新版本。
+
+```bash
+# 构建本地 jar（Node + Maven + JDK）
+./scripts/build-jar.sh
+
+# 构建运行镜像并推送 Docker Hub
+docker login
+IMAGE=your-dockerhub-user/o365:latest ./scripts/build-image.sh
+```
+
+`build-image.sh` 使用多阶段 Dockerfile：Node/Maven 只在构建阶段出现，最终镜像只保留 JRE 和 jar。
 
 ## 开发
 
@@ -162,12 +117,7 @@ npm run dev
 VITE_USE_MOCK=false npm run dev
 ```
 
-Vite 将 `/api` 代理到 `http://localhost:9527`。生产构建：
-
-```bash
-cd web
-npm run build
-```
+Vite 将 `/api` 代理到 `http://localhost:9527`。
 
 ## Microsoft Graph 权限
 

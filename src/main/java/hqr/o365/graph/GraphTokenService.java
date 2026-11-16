@@ -20,8 +20,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import hqr.o365.domain.TaOfficeInfo;
 
 /**
- * Thread-safe, per-tenant app-only token cache. Unlike the legacy
- * ValidateAppInfo singleton, this service never shares a token between tenants.
+ * Thread-safe, per-tenant app-only token cache.
  */
 @Service
 public class GraphTokenService {

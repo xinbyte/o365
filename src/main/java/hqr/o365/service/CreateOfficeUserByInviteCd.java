@@ -22,17 +22,6 @@ import hqr.o365.domain.OfficeUser;
 import hqr.o365.domain.TaInviteInfo;
 import hqr.o365.domain.TaOfficeInfo;
 
-/*
- * {
-	  "addLicenses": [
-	    {
-	      "disabledPlans": [ ],
-	      "skuId": "guid",
-	    }
-	  ],
-	  "removeLicenses": [ ]
-   }
- */
 @Service
 public class CreateOfficeUserByInviteCd {
 	private RestTemplate restTemplate = new RestTemplate();

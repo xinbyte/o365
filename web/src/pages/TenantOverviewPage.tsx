@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowRight, Copy, Download, HardDrive, KeyRound, Mail, RotateCw, ShieldCheck, Users } from 'lucide-react'
+import { ArrowRight, Cloud, Copy, Download, HardDrive, KeyRound, Mail, RotateCw, ShieldCheck, Users } from 'lucide-react'
 import { bytes, pct } from '../lib/format'
 import { useTenant } from '../lib/tenant'
 import { useAuditEvents, useData, useTenantApplications, useTenantDomains, useTenantHistory, useTenantLicenses, useTenantUsage, useTenantUsers } from '../lib/data'
@@ -339,7 +339,7 @@ export default function TenantOverviewPage() {
             <tbody>
               {tenantLicenses.slice(0, 6).map((sku) => (
                 <tr key={sku.id}>
-                  <td><strong>{sku.name}</strong></td>
+                  <td><strong>{sku.name}</strong><span className="cell-sub mono">{sku.code ?? sku.skuPartNumber ?? sku.id}</span></td>
                   <td><Badge tone={sku.status === 'Enabled' ? 'success' : sku.status === 'Warning' ? 'warning' : 'neutral'} dot>{sku.status}</Badge></td>
                   <td className="num">{sku.total.toLocaleString()}</td>
                   <td className="num">{sku.assigned.toLocaleString()}</td>
@@ -418,12 +418,14 @@ export default function TenantOverviewPage() {
       {tab === 'usage' ? (
         <div className="dashboard-grid">
           {([
-            { key: 'mailbox' as const, title: 'Mailbox usage', description: 'Exchange mailbox activity and storage', icon: Mail, file: 'mailbox' },
-            { key: 'oneDrive' as const, title: 'OneDrive usage', description: 'OneDrive account storage and activity', icon: HardDrive, file: 'onedrive' },
+            { key: 'mailbox' as const, title: 'Mailbox usage', description: 'Tenant-wide Exchange mailbox activity and storage', icon: Mail, file: 'mailbox' },
+            { key: 'oneDrive' as const, title: 'OneDrive usage', description: 'Tenant-wide OneDrive account storage and activity', icon: HardDrive, file: 'onedrive' },
+            { key: 'sharePoint' as const, title: 'SharePoint usage', description: 'Tenant-wide SharePoint site storage and activity', icon: Cloud, file: 'sharepoint' },
           ]).map(({ key, title, description, icon: Icon, file }) => {
             const report = tenantUsage.usage?.[key]
+            const isSharePoint = key === 'sharePoint'
             return (
-              <Card className="span-6" key={key}>
+              <Card className="span-4" key={key}>
                 <CardHeader
                   title={title}
                   description={description}
@@ -435,21 +437,22 @@ export default function TenantOverviewPage() {
                 {!tenantUsage.loading && !tenantUsage.error && report?.available ? (
                   <>
                     <div className="detail-grid">
-                      <div><span>Accounts</span><strong>{report.accounts ?? 0}</strong></div>
+                      <div><span>{isSharePoint ? 'Sites' : 'Accounts'}</span><strong>{isSharePoint ? report.sites ?? report.accounts ?? 0 : report.accounts ?? 0}</strong></div>
                       <div><span>Active 30d</span><strong>{report.active ?? 0}</strong></div>
                       <div><span>Inactive</span><strong>{report.inactive ?? 0}</strong></div>
                       <div><span>Storage used</span><strong>{bytes(report.storageBytes)}</strong></div>
-                      {report.itemCount !== undefined ? <div><span>Items</span><strong>{report.itemCount.toLocaleString()}</strong></div> : null}
+                      {report.itemCount !== undefined ? <div><span>{isSharePoint ? 'Files' : 'Items'}</span><strong>{report.itemCount.toLocaleString()}</strong></div> : null}
+                      {report.activeItemCount !== undefined ? <div><span>Active files</span><strong>{report.activeItemCount.toLocaleString()}</strong></div> : null}
                       {report.storageAllocatedBytes !== undefined ? <div><span>Allocated</span><strong>{bytes(report.storageAllocatedBytes)}</strong></div> : null}
                     </div>
                     <div className="table-wrap">
                       <table className="data-table">
-                        <thead><tr><th>Account</th><th>UPN</th><th>Last activity</th><th className="num">Storage</th></tr></thead>
+                        <thead><tr><th>{isSharePoint ? 'Site' : 'Account'}</th><th>{isSharePoint ? 'Owner' : 'UPN'}</th><th>Last activity</th><th className="num">Storage</th></tr></thead>
                         <tbody>
                           {(report.top ?? []).map((item, index) => (
-                            <tr key={`${item.upn}-${index}`}>
-                              <td>{item.name || '—'}</td>
-                              <td className="mono">{item.upn || '—'}</td>
+                            <tr key={`${item.url ?? item.upn ?? item.name}-${index}`}>
+                              <td className={isSharePoint ? 'mono' : undefined}>{item.url ?? item.name ?? '—'}</td>
+                              <td className={isSharePoint ? undefined : 'mono'}>{isSharePoint ? item.owner ?? item.ownerUpn ?? '—' : item.upn ?? '—'}</td>
                               <td>{item.lastActivity || '—'}</td>
                               <td className="num">{bytes(item.storageBytes)}</td>
                             </tr>
@@ -457,7 +460,7 @@ export default function TenantOverviewPage() {
                         </tbody>
                       </table>
                     </div>
-                    <p className="form-help">Microsoft Graph may anonymize names and UPNs according to tenant privacy settings. Refreshed: {report.refreshedAt || '—'}.</p>
+                    <p className="form-help">Tenant-wide report. The table shows the top 10 items by storage; the total count is shown above. Microsoft Graph may anonymize names, UPNs, and site URLs according to tenant privacy settings. Refreshed: {report.refreshedAt || '—'}.</p>
                   </>
                 ) : null}
               </Card>

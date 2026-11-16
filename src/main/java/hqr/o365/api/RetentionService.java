@@ -14,8 +14,7 @@ import hqr.o365.dao.TaAuditEventRepo;
 import hqr.o365.dao.TaNotificationReadRepo;
 
 /**
- * Removes old audit events and notification read markers. The UI no longer
- * claims a retention period that is not enforced.
+ * Removes old audit events and notification read markers.
  */
 @Service
 public class RetentionService {

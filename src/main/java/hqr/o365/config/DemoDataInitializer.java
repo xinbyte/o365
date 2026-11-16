@@ -32,9 +32,8 @@ import hqr.o365.domain.TaUserSnapshot;
 
 /**
  * Demo-only seed data. Activated with SPRING_PROFILES_ACTIVE=demo.
- * It creates a local admin (admin / demo123), five tenants, health metrics,
- * report snapshots and cached user rows so the new UI can be demonstrated
- * without real Microsoft Graph credentials.
+ * Creates a local admin, tenants, health metrics, report snapshots and cached
+ * users without real Microsoft Graph credentials.
  */
 @Component
 @Profile("demo")

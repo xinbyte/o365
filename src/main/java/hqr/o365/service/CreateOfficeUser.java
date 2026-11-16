@@ -22,17 +22,6 @@ import hqr.o365.domain.OfficeUser;
 import hqr.o365.domain.TaMasterCd;
 import hqr.o365.domain.TaOfficeInfo;
 
-/*
- * {
-	  "addLicenses": [
-	    {
-	      "disabledPlans": [ ],
-	      "skuId": "guid",
-	    }
-	  ],
-	  "removeLicenses": [ ]
-   }
- */
 @Service
 public class CreateOfficeUser {
 	private RestTemplate restTemplate = new RestTemplate();
@@ -168,22 +157,6 @@ public class CreateOfficeUser {
 		return map;
 	}
 	
-	/*
-	 * Json for create group (when create group, SP site will be created automatically later)
-		{
-		    "expirationDateTime": null,
-		    "groupTypes": [
-		        "Unified"
-		    ],
-		    "mailEnabled": false,
-		    "mailNickname": mailNickname,
-		    "securityEnabled": false,
-		    "visibility": "private",
-			"owners@odata.bind": [
-				"https://graph.microsoft.com/v1.0/users/userPrincipalName"
-			]
-		}
-	 */
 	public void createGroupForUser(String mailNickname, String userPrincipalName, String accessToken) {
 		String json = "{\"displayName\": \""+mailNickname+"\",\"expirationDateTime\": null,\"groupTypes\": [\"Unified\"],\"mailEnabled\": false,\"mailNickname\": \""+mailNickname+"\",\"securityEnabled\": false,\"visibility\": \"private\",\"owners@odata.bind\": [\"https://graph.microsoft.com/v1.0/users/"+userPrincipalName+"\"]}";
 		

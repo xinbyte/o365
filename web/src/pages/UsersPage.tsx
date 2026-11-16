@@ -47,6 +47,7 @@ const columnLabels: Record<ColumnKey, string> = {
 }
 
 const defaultRoleOptions = ['Global Administrator']
+const pageSizeOptions = [10, 25, 50, 100]
 
 function formatLastSignIn(value: string) {
   if (!value || value === '—' || value === 'Never') return value || '—'
@@ -70,7 +71,8 @@ export default function UsersPage() {
     .map((item) => item.decode)
   const roleOptions = Array.from(new Set([...defaultRoleOptions, ...configuredRoles]))
 
-  const pageSize = 10
+  const requestedPageSize = Number(searchParams.get('size') ?? '50')
+  const pageSize = pageSizeOptions.includes(requestedPageSize) ? requestedPageSize : 50
   const page = Math.max(1, Number(searchParams.get('page') ?? '1') || 1)
   const query = searchParams.get('q') ?? ''
   const status = (searchParams.get('status') as 'all' | UserStatus) ?? 'all'
@@ -372,6 +374,9 @@ export default function UsersPage() {
               <option value="User Administrator">User Administrator</option>
               <option value="Privileged Role Administrator">Privileged Role Administrator</option>
               <option value="Privileged Authentication Administrator">Privileged Authentication Administrator</option>
+            </select>
+            <select className="select" value={pageSize} onChange={(event) => updateParam('size', event.target.value)} aria-label="Rows per page">
+              {pageSizeOptions.map((size) => <option key={size} value={size}>{size} / page</option>)}
             </select>
             <div className="column-menu-wrap">
               <button className="btn btn-secondary btn-sm" onClick={() => setColumnsOpen((value) => !value)}><Columns3 size={14} /> Columns</button>
@@ -938,6 +943,7 @@ function UserLicenseEditor({
   const assignedIds = user.licenseIds ?? []
   const assigned = user.licenses.map((name, index) => ({
     name,
+    code: user.licenseCodes?.[index],
     id: assignedIds[index] ?? options.find((option) => option.name === name)?.id ?? '',
   }))
   const available = options.filter((option) => !assignedIds.includes(option.id) && !assigned.some((item) => item.id === option.id))
@@ -952,7 +958,7 @@ function UserLicenseEditor({
     <div className="drawer-section">
       {assigned.length ? assigned.map((item) => (
         <div className="license-row" key={`${item.id}-${item.name}`}>
-          <div><strong>{item.name}</strong><span>Assigned · auto-renew</span></div>
+          <div><strong>{item.name}</strong><span>{item.code ? `${item.code} · ` : ''}Assigned · auto-renew</span></div>
           <button
             className="btn btn-ghost btn-sm"
             disabled={!canWrite || busy || !item.id}

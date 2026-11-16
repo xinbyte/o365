@@ -13,7 +13,14 @@ cleanup() {
 trap cleanup EXIT
 
 cd "$ROOT"
-docker compose -p "$PROJECT" -f "$COMPOSE_FILE" up -d --build
+
+# The demo Compose uses the published image. Build it locally for E2E when it
+# has not been pulled/built yet; do not push from the test script.
+if ! docker image inspect vanyouseea/o365:latest >/dev/null 2>&1; then
+  IMAGE=vanyouseea/o365:latest PUSH=false "$ROOT/scripts/build-image.sh"
+fi
+
+docker compose -p "$PROJECT" -f "$COMPOSE_FILE" up -d
 
 echo "Waiting for demo stack at $APP_URL ..."
 for _ in $(seq 1 60); do

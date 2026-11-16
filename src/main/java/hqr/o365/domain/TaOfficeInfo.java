@@ -2,6 +2,7 @@ package hqr.o365.domain;
 
 import java.util.Date;
 
+import javax.persistence.Column;
 import javax.persistence.Entity;
 import javax.persistence.GeneratedValue;
 import javax.persistence.GenerationType;
@@ -19,6 +20,8 @@ public class TaOfficeInfo {
 	private String maskAppId="*****";
 	private String secretId;
 	private String maskSecretId="*****";
+	@Column(length = 2000)
+	private String licenseUsageSkuIds;
 	private String remarks;
 	private Date createDt;
 	private String lastUpdateId;
@@ -102,5 +105,11 @@ public class TaOfficeInfo {
 	}
 	public void setMaskSecretId(String maskSecretId) {
 		this.maskSecretId = maskSecretId;
+	}
+	public String getLicenseUsageSkuIds() {
+		return licenseUsageSkuIds;
+	}
+	public void setLicenseUsageSkuIds(String licenseUsageSkuIds) {
+		this.licenseUsageSkuIds = licenseUsageSkuIds;
 	}
 }

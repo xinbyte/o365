@@ -26,11 +26,8 @@ COPY --from=web /web/dist ./src/main/resources/static/app
 RUN mvn -B -DskipTests package
 
 #
-# Runtime
+# Runtime-only image. Build tools stay in the builder stages.
 #
-# Alpine keeps the runtime image small. The application runs as the unprivileged
-# "o365" user; the entrypoint uses su-exec only to fix volume ownership and then
-# drops privileges before starting Java.
 FROM eclipse-temurin:11-jre-alpine
 
 RUN apk add --no-cache ca-certificates openssl curl su-exec tzdata \

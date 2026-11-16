@@ -13,8 +13,8 @@ import {
   Sparkles,
   Users,
 } from 'lucide-react'
-import { nf, pct } from '../lib/format'
-import { useAuditEvents, useData, usePortfolioHistory } from '../lib/data'
+import { bytes, nf, pct } from '../lib/format'
+import { useAuditEvents, useData, usePortfolioHistory, usePortfolioUsage } from '../lib/data'
 import { useAuth } from '../lib/auth'
 import { useTenant } from '../lib/tenant'
 import type { Alert } from '../types'
@@ -32,6 +32,7 @@ export default function DashboardPage() {
   const [refreshing, setRefreshing] = useState(false)
   const isDemo = user?.mode === 'demo'
   const showMockVisuals = source === 'mock' || isDemo
+  const portfolioUsage = usePortfolioUsage(!showMockVisuals)
   // Intentionally aggregate /tenants here: the dashboard needs per-tenant tags
   // for alert drill-down. /overview remains a lightweight portfolio endpoint.
   const totalUsers = tenants.reduce((sum, tenant) => sum + tenant.users, 0)
@@ -161,13 +162,39 @@ export default function DashboardPage() {
           )}
         </ChartCard>
 
-        <ChartCard className="span-4" title="OneDrive capacity" description="Active tenant storage report" action={<Badge tone="neutral">{showMockVisuals ? '68%' : 'Tenant report'}</Badge>}>
-          {showMockVisuals ? <OneDriveDonut /> : <div className="chart-empty">Open <Link to={`/tenants/${current.id}`} className="text-link">Tenant Detail → Usage</Link> for the OneDrive usage report.</div>}
-        </ChartCard>
-
-        <ChartCard className="span-4" title="Exchange activity" description="Active tenant mailbox report" action={<Badge tone={showMockVisuals ? 'info' : 'neutral'}>{showMockVisuals ? 'Live' : 'Tenant report'}</Badge>}>
-          {showMockVisuals ? <ExchangeChart /> : <div className="chart-empty">Open <Link to={`/tenants/${current.id}`} className="text-link">Tenant Detail → Usage</Link> for the mailbox usage report.</div>}
-        </ChartCard>
+        {([
+          { key: 'oneDrive' as const, title: 'OneDrive capacity', description: 'Portfolio OneDrive usage', mock: <OneDriveDonut /> },
+          { key: 'mailbox' as const, title: 'Exchange activity', description: 'Portfolio mailbox usage', mock: <ExchangeChart /> },
+          { key: 'sharePoint' as const, title: 'SharePoint capacity', description: 'Portfolio SharePoint usage', mock: <div className="chart-empty">Portfolio report</div> },
+        ]).map(({ key, title, description, mock }) => {
+          const report = portfolioUsage.usage?.[key]
+          const total = key === 'sharePoint' ? report?.sites : report?.accounts
+          return (
+            <ChartCard
+              className="span-4"
+              key={key}
+              title={title}
+              description={description}
+              action={<Badge tone={report?.available ? 'success' : 'neutral'}>{report?.available ? `${report.reports ?? 0}/${portfolioUsage.usage?.tenants ?? 0} tenants` : 'Unavailable'}</Badge>}
+            >
+              {showMockVisuals ? mock : portfolioUsage.loading ? (
+                <div className="chart-empty">Loading usage…</div>
+              ) : portfolioUsage.error ? (
+                <div className="chart-empty">{portfolioUsage.error}</div>
+              ) : !report?.available ? (
+                <div className="chart-empty">No usage report available for connected tenants.</div>
+              ) : (
+                <div className="detail-grid">
+                  <div><span>{key === 'sharePoint' ? 'Sites' : 'Accounts'}</span><strong>{total ?? 0}</strong></div>
+                  <div><span>Active 30d</span><strong>{report.active ?? 0}</strong></div>
+                  <div><span>Storage</span><strong>{bytes(report.storageBytes)}</strong></div>
+                  <div><span>Reports</span><strong>{report.reports ?? 0}/{portfolioUsage.usage?.tenants ?? 0}</strong></div>
+                </div>
+              )}
+              {!showMockVisuals && report?.available ? <Link to={`/tenants/${current.id}`} className="card-link">Open tenant usage <ArrowRight size={14} /></Link> : null}
+            </ChartCard>
+          )
+        })}
 
         <Card className="span-8">
           <CardHeader title="Recent activity" description="Audit events across all tenants" action={<Link to="/operations" className="text-link">View audit log</Link>} />

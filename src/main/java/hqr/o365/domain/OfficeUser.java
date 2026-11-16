@@ -3,21 +3,6 @@ package hqr.o365.domain;
 import java.util.ArrayList;
 import java.util.List;
 
-/*
- * {
-	    "accountEnabled": "true",
-	    "displayName": "Du Yong5",
-	    "mailNickname": "duyong5",
-	    "passwordPolicies": "DisablePasswordExpiration, DisableStrongPassword",
-	    "passwordProfile": {
-	        "password": "123",
-	        "forceChangePasswordNextSignIn": false
-	    },
-	    "userPrincipalName": "11@11.com",
-	    "usageLocation": "CN"
-	}
- */
-
 public class OfficeUser {
 	private String id;
 	private String accountEnabled="true";

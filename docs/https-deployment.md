@@ -2,7 +2,7 @@
 
 > 最后更新：2026-11-16  
 > 默认镜像：单容器，Spring Boot 同时提供 `/api/v1` 和 React `/app/`  
-> 结论：HTTPS 默认由反向代理终止；程序本身默认只提供 HTTP，可选开启原生 TLS（已有证书或自签证书）。
+> 结论：HTTPS 默认由反向代理终止；程序本身默认只提供 HTTP，可选开启原生 TLS（已有证书或自签证书）。本文以 Docker Compose 为例；直接运行 jar 时，反向代理目标同样是 `127.0.0.1:9527`。
 
 ---
 
@@ -23,10 +23,13 @@ o365 容器 :9527
   └── /           302 → /app/
 ```
 
+安装端只拉取已发布的运行镜像，不执行 Maven/npm 编译。
+
 默认 Compose 只有一个服务：
 
 ```bash
-docker compose -f deploy/docker-compose.yml up -d --build
+docker compose -f deploy/docker-compose.yml pull
+docker compose -f deploy/docker-compose.yml up -d
 ```
 
 默认访问：
@@ -93,10 +96,10 @@ server.forward-headers-strategy=framework
 
 这样 `request.isSecure()`、重定向和 HSTS 会按原始 HTTPS 请求处理。
 - Session Cookie 通过 Tomcat CookieProcessor 设置 `SameSite=Lax`。
-- Session Cookie 的 `Secure` 标记由应用显式控制，默认关闭以兼容本地 HTTP。公网 HTTPS 部署请设置：
+- Session Cookie 的 `Secure` 标记由应用显式控制，默认关闭以兼容本地 HTTP。公网 HTTPS 部署请把 `deploy/docker-compose.yml` 中的 `SESSION_COOKIE_SECURE` 改为 `"true"`，然后执行：
 
 ```bash
-SESSION_COOKIE_SECURE=true docker compose -f deploy/docker-compose.yml up -d
+docker compose -f deploy/docker-compose.yml up -d
 ```
 
 如果仍用 `http://` 访问，请不要打开该选项，否则浏览器不会回传会话 Cookie。
@@ -184,13 +187,21 @@ docker run --rm \
 
 ### 3.3 使用 Compose 开启原生 TLS
 
+直接编辑 `deploy/docker-compose.yml`：
+
+```yaml
+    ports:
+      - "18443:8443"
+    environment:
+      TLS_ENABLED: "true"
+      TLS_MODE: "self-signed"
+      TLS_KEY_STORE_PASSWORD: "change-this"
+```
+
+然后启动：
+
 ```bash
-APP_PORT=18443 \
-APP_CONTAINER_PORT=8443 \
-TLS_ENABLED=true \
-TLS_MODE=self-signed \
-TLS_KEY_STORE_PASSWORD='change-this' \
-docker compose -f deploy/docker-compose.yml up -d --build
+docker compose -f deploy/docker-compose.yml up -d
 ```
 
 访问：
@@ -199,29 +210,26 @@ docker compose -f deploy/docker-compose.yml up -d --build
 https://<host>:18443/app/
 ```
 
-### 3.4 环境变量
+### 3.4 Compose 配置
 
-| 变量 | 默认值 | 说明 |
+直接修改 `deploy/docker-compose.yml`，不需要额外 `.env` 文件。
+
+| 配置项 | 默认值 | 说明 |
 |---|---|---|
-| `APP_PORT` | `18081` | 宿主机端口（真实栈） |
-| `APP_CONTAINER_PORT` | `9527` | 容器端口；原生 TLS 时设为 `8443` |
-| `TLS_ENABLED` | `false` | 是否开启原生 TLS |
-| `TLS_MODE` | `self-signed` | `self-signed` 或 `provided` |
-| `TLS_KEY_STORE` | `/data/tls/o365.p12` | PKCS12 路径 |
-| `TLS_KEY_STORE_PASSWORD` | `CHANGE_ME` | keystore 密码，生产必须修改 |
-| `TLS_KEY_STORE_TYPE` | `PKCS12` | keystore 类型 |
-| `TLS_KEY_ALIAS` | `o365` | 证书别名 |
-| `TLS_CN` | `o365.local` | 自签证书 CN |
-| `TLS_DAYS` | `825` | 自签证书有效天数 |
-| `SESSION_COOKIE_SECURE` | `false` | 反代 HTTPS 时设为 `true`；原生 TLS 自动为 `true` |
-| `TZ` | `UTC` | JVM/日志时区；例如 `Asia/Shanghai` |
-| `APP_MEMORY_LIMIT` | `1g` | 容器内存上限；JVM 按该值计算堆 |
-| `APP_CPUS` | `2.0` | 容器 CPU 上限 |
-| `JAVA_OPTS` | 空 | 留空使用镜像内置参数；设置后整体替换 |
-| `DB_POOL_MAX` | `5` | Hikari 最大连接数 |
-| `DB_POOL_MIN` | `1` | Hikari 最小空闲连接数 |
-| `TOMCAT_THREADS_MAX` | `100` | Tomcat 最大请求线程数 |
-| `TOMCAT_THREADS_MIN_SPARE` | `10` | Tomcat 最小空闲线程数 |
+| `ports` | `"18081:9527"` | 宿主机/容器端口；原生 TLS 用 `"18443:8443"` |
+| `mem_limit` | `1g` | 容器内存上限 |
+| `cpus` | `2.0` | 容器 CPU 上限 |
+| `environment.SESSION_COOKIE_SECURE` | `"false"` | 反代 HTTPS 时改为 `"true"` |
+| `environment.TLS_ENABLED` | `"false"` | 是否开启原生 TLS |
+| `environment.TLS_MODE` | `"self-signed"` | `self-signed` 或 `provided` |
+| `environment.TLS_KEY_STORE` | `/data/tls/o365.p12` | PKCS12 路径 |
+| `environment.TLS_KEY_STORE_PASSWORD` | `"CHANGE_ME"` | keystore 密码，生产必须修改 |
+| `environment.TLS_KEY_STORE_TYPE` | `"PKCS12"` | keystore 类型 |
+| `environment.TLS_KEY_ALIAS` | `"o365"` | 证书别名 |
+| `environment.TLS_CN` | `"o365.local"` | 自签证书 CN |
+| `environment.TLS_DAYS` | `"825"` | 自签证书有效天数 |
+| `environment.TZ` | `"UTC"` | JVM/日志时区，如 `"Asia/Shanghai"` |
+| `volumes` | `o365-real-data:/data` | 数据、证书和备份 |
 
 ### 3.5 资源与运行参数
 
@@ -246,7 +254,7 @@ Compose 默认已经启用：
 -Duser.timezone=${TZ}
 ```
 
-一般不需要设置 `-Xmx`。如果覆盖 `JAVA_OPTS`，应保留合适的 `MaxRAMPercentage`，或者自行设置 `-Xmx`。
+一般不需要设置 `-Xmx`。如果确实需要覆盖 JVM 参数，可在 Compose 的 `environment` 中手动添加 `JAVA_OPTS`，并保留合适的 `MaxRAMPercentage` 或自行设置 `-Xmx`。
 
 使用宿主机 bind mount 时，需要让 UID `10001` 可写数据目录：
 
@@ -261,7 +269,8 @@ sudo chown -R 10001:10001 /srv/o365/data
 ## 4. Demo 单容器
 
 ```bash
-docker compose -f deploy/docker-compose.demo.yml up -d --build
+docker compose -f deploy/docker-compose.demo.yml pull
+docker compose -f deploy/docker-compose.demo.yml up -d
 ```
 
 访问：

@@ -176,22 +176,6 @@ public class CreateDnsRecordInCf {
 		try {
 			ResponseEntity<String> response= restTemplate.exchange(endpoint2, HttpMethod.POST, requestEntity2, String.class);
 			if(response.getStatusCodeValue()==200) {
-				//200 Succ
-				/*
-				 * {
-					   "result":    {
-					      "id": "9f97efd780a539071a0358c247d121d6",
-					      "zone_id": "78fa80a60e4a64c23c4bafe62d75670a",
-					      "zone_name": "baidu.com",
-					      "name": "cgi2.baidu.com",
-						  ......
-					   },
-					   "success": true,
-					   "errors": [],
-					   "messages": []
-					}
-				 * 
-				 */
 				System.out.println("Created DNS record in CF:"+response.getBody());
 				res = "succ";
 			}

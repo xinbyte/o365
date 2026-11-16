@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { apiDelete, apiGet, apiPatch, apiPost, IS_BACKEND } from '../api/client'
 import { apps as mockApps, auditEvents as mockAuditEvents, domains as mockDomains, licenseSkus as mockLicenseSkus, tenants as mockTenants, users as mockUsers } from '../data/mock'
-import type { AppRegistration, AuditEvent, DomainRecord, Invitation, Job, LicenseSku, NotificationItem, PlatformUser, ReportRun, SettingItem, SettingsData, Tenant, TenantUsage, User } from '../types'
+import type { AppRegistration, AuditEvent, DomainRecord, Invitation, Job, LicenseSku, NotificationItem, PlatformUser, PortfolioUsage, ReportRun, SettingItem, SettingsData, Tenant, TenantUsage, User } from '../types'
 
 interface DataContextValue {
   tenants: Tenant[]
@@ -637,6 +637,36 @@ export function useTenantUsage(tenantId: string, enabled = true) {
       setLoading(false)
     }
   }, [tenantId, enabled])
+
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
+
+  return { usage, loading, error, refresh }
+}
+
+export function usePortfolioUsage(enabled = true) {
+  const [usage, setUsage] = useState<PortfolioUsage | null>(null)
+  const [loading, setLoading] = useState(IS_BACKEND && enabled)
+  const [error, setError] = useState<string | null>(null)
+
+  const refresh = useCallback(async () => {
+    if (!IS_BACKEND || !enabled) {
+      setLoading(false)
+      return
+    }
+    setLoading(true)
+    setError(null)
+    try {
+      const result = await apiGet<{ data: PortfolioUsage }>('/overview/usage')
+      setUsage(result.data)
+    } catch (err) {
+      setUsage(null)
+      setError(err instanceof Error ? err.message : 'Unable to load portfolio usage')
+    } finally {
+      setLoading(false)
+    }
+  }, [enabled])
 
   useEffect(() => {
     void refresh()

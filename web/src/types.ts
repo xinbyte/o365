@@ -17,6 +17,7 @@ export interface Tenant {
   admins: number
   licenseUsed: number
   licenseTotal: number
+  licenseUsageSkuIds?: string[]
   domainsVerified: number
   domainsTotal: number
   secretDays: number
@@ -36,6 +37,7 @@ export interface User {
   status: UserStatus
   licenses: string[]
   licenseIds?: string[]
+  licenseCodes?: string[]
   role: string
   location: string
   givenName?: string
@@ -65,9 +67,13 @@ export interface User {
 
 export interface UsageTopItem {
   name: string
-  upn: string
+  upn?: string
+  url?: string
+  owner?: string
+  ownerUpn?: string
   lastActivity: string
   itemCount?: number
+  activeItemCount?: number
   storageBytes: number
   allocatedBytes?: number
 }
@@ -77,9 +83,12 @@ export interface UsageSummary {
   type: string
   refreshedAt?: string
   accounts?: number
+  sites?: number
+  reports?: number
   active?: number
   inactive?: number
   itemCount?: number
+  activeItemCount?: number
   storageBytes?: number
   storageAllocatedBytes?: number
   top?: UsageTopItem[]
@@ -88,8 +97,18 @@ export interface UsageSummary {
 }
 
 export interface TenantUsage {
+  scope?: 'tenant'
   mailbox: UsageSummary
   oneDrive: UsageSummary
+  sharePoint: UsageSummary
+}
+
+export interface PortfolioUsage {
+  scope: 'portfolio'
+  tenants: number
+  mailbox: UsageSummary
+  oneDrive: UsageSummary
+  sharePoint: UsageSummary
 }
 
 export interface PlatformUser {
@@ -148,6 +167,7 @@ export interface LicenseSku {
   id: string
   skuId?: string
   name: string
+  code?: string
   skuPartNumber?: string
   total: number
   assigned: number

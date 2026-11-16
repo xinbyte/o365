@@ -14,14 +14,15 @@ import {
   RotateCw,
   Search,
   ShieldAlert,
+  SlidersHorizontal,
   Sparkles,
   Trash2,
   Users,
 } from 'lucide-react'
-import { apiDelete, apiPost, IS_BACKEND } from '../api/client'
+import { apiDelete, apiPatch, apiPost, IS_BACKEND } from '../api/client'
 import { pct } from '../lib/format'
 import { useTenant } from '../lib/tenant'
-import { useTenantApplications, useTenantDomains, useTenantInvitations, useTenantLicenses, useTenantUsers } from '../lib/data'
+import { useData, useTenantApplications, useTenantDomains, useTenantInvitations, useTenantLicenses, useTenantUsers } from '../lib/data'
 import { useToast } from '../lib/toast'
 import { useAuth } from '../lib/auth'
 import { Badge, Card, CardHeader, KpiCard, Modal, PageHeader, ProgressBar } from '../components/ui'
@@ -29,11 +30,14 @@ import { ChartCard, SkuBarChart } from '../components/charts'
 
 export function LicensingPage() {
   const { current } = useTenant()
-  const { canWrite } = useAuth()
+  const { user, canWrite } = useAuth()
+  const { refresh: refreshTenants } = useData()
   const { licenses, error: licensesError, refresh: refreshLicenses } = useTenantLicenses(current.id)
   const [assignOpen, setAssignOpen] = useState(false)
   const [assignQuery, setAssignQuery] = useState('')
   const [assignPage, setAssignPage] = useState(1)
+  const [scopeOpen, setScopeOpen] = useState(false)
+  const [scopeSelection, setScopeSelection] = useState<string[]>([])
   const { users, loading: usersLoading, error: usersError, meta: usersMeta } = useTenantUsers(current.id, {
     page: assignPage,
     size: 50,
@@ -44,8 +48,12 @@ export function LicensingPage() {
   const [selectedSkuId, setSelectedSkuId] = useState('')
   const [busy, setBusy] = useState(false)
   const licenseOptions = licenses.map((sku) => ({ id: sku.skuId ?? sku.id, name: sku.name }))
-  const total = licenses.reduce((sum, sku) => sum + sku.total, 0)
-  const assigned = licenses.reduce((sum, sku) => sum + sku.assigned, 0)
+  const scopedSkuIds = current.licenseUsageSkuIds ?? []
+  const includedLicenses = scopedSkuIds.length
+    ? licenses.filter((sku) => scopedSkuIds.includes(sku.skuId ?? sku.id))
+    : licenses
+  const total = includedLicenses.reduce((sum, sku) => sum + sku.total, 0)
+  const assigned = includedLicenses.reduce((sum, sku) => sum + sku.assigned, 0)
   const available = total - assigned
   const usersPageCount = Math.max(1, Math.ceil(usersMeta.total / 50))
   const currentUsersPage = Math.min(assignPage, usersPageCount)
@@ -67,11 +75,52 @@ export function LicensingPage() {
     setAssignOpen(true)
   }
 
+  const openScope = () => {
+    setScopeSelection(scopedSkuIds.length ? scopedSkuIds : licenses.map((sku) => sku.skuId ?? sku.id))
+    setScopeOpen(true)
+  }
+
+  const toggleScopeSku = (skuId: string) => {
+    setScopeSelection((selected) => selected.includes(skuId)
+      ? selected.filter((id) => id !== skuId)
+      : [...selected, skuId])
+  }
+
+  const saveScope = async () => {
+    if (!scopeSelection.length) {
+      push({ title: 'Select at least one license', detail: 'The usage scope cannot be empty.', tone: 'danger' })
+      return
+    }
+    const allIds = licenses.map((sku) => sku.skuId ?? sku.id)
+    const normalized = scopeSelection.length === allIds.length && allIds.every((id) => scopeSelection.includes(id))
+      ? []
+      : scopeSelection
+    setBusy(true)
+    try {
+      await apiPatch(`/tenants/${current.id}/license-scope`, { licenseUsageSkuIds: normalized })
+      if (user?.mode !== 'demo') {
+        try {
+          await apiPost(`/tenants/${current.id}/sync`)
+        } catch (err) {
+          push({ title: 'Scope saved', detail: 'Usage scope was saved, but the metric refresh failed. Try Sync again.', tone: 'info' })
+        }
+      }
+      await refreshLicenses()
+      await refreshTenants()
+      setScopeOpen(false)
+      push({ title: 'License usage scope saved', detail: normalized.length ? `${normalized.length} of ${allIds.length} SKUs are included.` : 'All licenses are included.' })
+    } catch (err) {
+      push({ title: 'Scope update failed', detail: err instanceof Error ? err.message : 'The backend rejected the license scope.', tone: 'danger' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const exportLicenses = () => {
-    const header = ['sku', 'skuId', 'status', 'total', 'assigned', 'available', 'utilizationPercent']
+    const header = ['sku', 'code', 'skuPartNumber', 'skuId', 'status', 'total', 'assigned', 'available', 'utilizationPercent']
     const lines = [header.join(',')]
     for (const sku of licenses) {
-      const values = [sku.name, sku.skuId ?? sku.id, sku.status, sku.total, sku.assigned, Math.max(0, sku.total - sku.assigned), pct(sku.assigned, sku.total)]
+      const values = [sku.name, sku.code ?? '', sku.skuPartNumber ?? '', sku.skuId ?? sku.id, sku.status, sku.total, sku.assigned, Math.max(0, sku.total - sku.assigned), pct(sku.assigned, sku.total)]
       lines.push(values.map((value) => `"${String(value ?? '').replace(/"/g, '""')}"`).join(','))
     }
     const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' })
@@ -107,6 +156,7 @@ export function LicensingPage() {
         description="Seat capacity and utilization for the current tenant."
         actions={
           <>
+            <button className="btn btn-secondary btn-sm" onClick={openScope} disabled={!canWrite || !licenses.length} title={!canWrite ? 'Read-only role' : 'Choose which licenses count toward usage totals'}><SlidersHorizontal size={15} /> Usage scope</button>
             <button className="btn btn-secondary btn-sm" onClick={exportLicenses} disabled={!licenses.length}><Download size={15} /> Export</button>
             <button className="btn btn-primary btn-sm" onClick={openAssign} disabled={!canWrite || !licenseOptions.length || !users.length} title={!canWrite ? 'Read-only role' : !users.length ? 'No users available' : 'Assign a license to a user'}><Plus size={15} /> Assign licenses</button>
           </>
@@ -114,30 +164,34 @@ export function LicensingPage() {
       />
       {licensesError ? <div className="inline-empty">{licensesError}</div> : null}
       <div className="kpi-grid kpi-grid-4">
-        <KpiCard label="Total seats" value={total.toLocaleString()} delta={`${licenses.length} SKU${licenses.length === 1 ? '' : 's'}`} tone="neutral" icon={<KeyRound size={17} />} />
+        <KpiCard label="Total seats" value={total.toLocaleString()} delta={scopedSkuIds.length ? `${includedLicenses.length} of ${licenses.length} SKUs` : 'All licenses'} tone="neutral" icon={<KeyRound size={17} />} />
         <KpiCard label="Assigned" value={assigned.toLocaleString()} delta={`${pct(assigned, total)}% utilized`} tone="positive" icon={<Users size={17} />} />
         <KpiCard label="Available" value={available.toLocaleString()} delta={total ? `${pct(available, total)}% headroom` : 'No seats'} tone="warning" icon={<Sparkles size={17} />} />
         <KpiCard label="Expiring soon" value="Unknown" delta="Not available from Graph" tone="neutral" icon={<ShieldAlert size={17} />} />
       </div>
       <div className="dashboard-grid">
         <ChartCard className="span-7" title="Seat allocation by SKU" description="Assigned vs available seats" action={<Badge tone="warning">{pct(assigned, total)}% utilized</Badge>}>
-          <SkuBarChart skus={licenses} />
+          <SkuBarChart skus={includedLicenses} />
         </ChartCard>
         <Card className="span-5">
           <CardHeader title="Optimization opportunities" description="Not available from current Graph data" action={<Badge tone="neutral">No data</Badge>} />
           <div className="inline-empty">License optimization requires seat usage and sign-in activity data, which is not available from the current Graph queries.</div>
         </Card>
         <Card className="span-12">
-          <CardHeader title="Subscriptions" description="All license SKUs in the active tenant" action={<Badge tone="neutral">{licenses.length} SKUs</Badge>} />
+          <CardHeader title="Subscriptions" description="All license SKUs in the active tenant; usage totals use the selected scope." action={<Badge tone="neutral">{licenses.length} SKUs</Badge>} />
           <div className="table-wrap">
             <table className="data-table">
               <thead><tr><th>SKU</th><th>Status</th><th className="num">Total</th><th className="num">Assigned</th><th className="num">Available</th><th>Utilization</th><th /></tr></thead>
               <tbody>
                 {licenses.map((sku) => {
                   const used = pct(sku.assigned, sku.total)
+                  const code = sku.code && sku.code !== sku.skuPartNumber
+                    ? `${sku.code}${sku.skuPartNumber ? ` · ${sku.skuPartNumber}` : ''}`
+                    : sku.code ?? sku.skuPartNumber ?? sku.id
+                  const included = !scopedSkuIds.length || scopedSkuIds.includes(sku.skuId ?? sku.id)
                   return (
                     <tr key={sku.id}>
-                      <td><strong>{sku.name}</strong><span className="cell-sub mono">{sku.id}</span></td>
+                      <td><strong>{sku.name}</strong><span className="cell-sub mono">{code}</span>{scopedSkuIds.length ? <Badge tone={included ? 'success' : 'neutral'}>{included ? 'Included' : 'Excluded'}</Badge> : null}</td>
                       <td><Badge tone={sku.status === 'Enabled' ? 'success' : sku.status === 'Warning' ? 'warning' : 'neutral'} dot>{sku.status}</Badge></td>
                       <td className="num">{sku.total.toLocaleString()}</td>
                       <td className="num">{sku.assigned.toLocaleString()}</td>
@@ -199,6 +253,37 @@ export function LicensingPage() {
             {licenseOptions.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
           </select>
         </label>
+      </Modal>
+
+      <Modal
+        open={scopeOpen}
+        title="License usage scope"
+        onClose={() => setScopeOpen(false)}
+        footer={
+          <>
+            <button className="btn btn-secondary btn-sm" onClick={() => setScopeOpen(false)} disabled={busy}>Cancel</button>
+            <button className="btn btn-primary btn-sm" onClick={saveScope} disabled={busy || !scopeSelection.length}>
+              {busy ? 'Saving…' : 'Save scope'}
+            </button>
+          </>
+        }
+      >
+        <p className="modal-copy">Only selected licenses count toward license usage totals. Selecting all licenses keeps the default scope, including future SKUs.</p>
+        <div className="scope-list">
+          {licenses.map((sku) => {
+            const id = sku.skuId ?? sku.id
+            const code = sku.code ?? sku.skuPartNumber ?? id
+            return (
+              <label className="scope-row" key={id}>
+                <input type="checkbox" checked={scopeSelection.includes(id)} onChange={() => toggleScopeSku(id)} />
+                <span><strong>{sku.name}</strong><small>{code}</small></span>
+              </label>
+            )
+          })}
+        </div>
+        <div className="drawer-actions">
+          <button className="btn btn-ghost btn-sm" type="button" onClick={() => setScopeSelection(licenses.map((sku) => sku.skuId ?? sku.id))}>Select all</button>
+        </div>
       </Modal>
     </>
   )

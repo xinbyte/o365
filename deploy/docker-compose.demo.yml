@@ -3,26 +3,19 @@ name: o365-demo
 # Single-container demo: Spring Boot serves /api/v1 and the React UI at /app/.
 services:
   backend:
-    build:
-      context: ..
-      dockerfile: Dockerfile
+    image: vanyouseea/o365:latest
     environment:
       SPRING_PROFILES_ACTIVE: demo
       DEMO_MODE_ENABLED: "true"
-      SESSION_COOKIE_SECURE: "${SESSION_COOKIE_SECURE:-false}"
-      TZ: "${TZ:-UTC}"
-      JAVA_OPTS: "${JAVA_OPTS:-}"
-      DB_POOL_MAX: "${DB_POOL_MAX:-5}"
-      DB_POOL_MIN: "${DB_POOL_MIN:-1}"
-      TOMCAT_THREADS_MAX: "${TOMCAT_THREADS_MAX:-100}"
-      TOMCAT_THREADS_MIN_SPARE: "${TOMCAT_THREADS_MIN_SPARE:-10}"
+      SESSION_COOKIE_SECURE: "false"
+      TZ: "UTC"
     volumes:
       - o365-demo-data:/data
     ports:
-      - "${APP_PORT:-18082}:9527"
+      - "18082:9527"
     restart: unless-stopped
-    mem_limit: "${APP_MEMORY_LIMIT:-1g}"
-    cpus: "${APP_CPUS:-2.0}"
+    mem_limit: 1g
+    cpus: 2.0
     stop_grace_period: 30s
     read_only: true
     tmpfs:

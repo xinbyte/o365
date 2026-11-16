@@ -4,6 +4,7 @@ target
 docs
 web/node_modules
 web/dist
+src/main/resources/static/app
 web/test-results
 web/playwright-report
 web/blob-report

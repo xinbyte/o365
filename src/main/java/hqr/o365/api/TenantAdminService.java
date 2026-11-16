@@ -113,6 +113,9 @@ public class TenantAdminService {
 
         String domain = string(body.get("domain"));
         if (!domain.isEmpty()) tenant.setUserId(adminEmail(body, domain));
+        if (body.containsKey("licenseUsageSkuIds")) {
+            tenant.setLicenseUsageSkuIds(joinValues(body.get("licenseUsageSkuIds")));
+        }
         tenant.setLastUpdateDt(new Date());
         tenant.setLastUpdateId("api");
         tenant = tenantRepo.saveAndFlush(tenant);
@@ -122,6 +125,16 @@ public class TenantAdminService {
             switchConfig.updateConfig(tenant);
         }
         return tenant;
+    }
+
+    public TaOfficeInfo updateLicenseScope(int seqNo, Map<String, Object> body) {
+        TaOfficeInfo tenant = tenant(seqNo);
+        if (body != null && body.containsKey("licenseUsageSkuIds")) {
+            tenant.setLicenseUsageSkuIds(joinValues(body.get("licenseUsageSkuIds")));
+        }
+        tenant.setLastUpdateDt(new Date());
+        tenant.setLastUpdateId("api");
+        return tenantRepo.saveAndFlush(tenant);
     }
 
     @Transactional
@@ -198,5 +211,22 @@ public class TenantAdminService {
 
     private String string(Object value) {
         return value == null ? "" : String.valueOf(value);
+    }
+
+    private String joinValues(Object value) {
+        if (value == null) return "";
+        List<String> values = new ArrayList<String>();
+        if (value instanceof Iterable) {
+            for (Object item : (Iterable<?>) value) {
+                String text = string(item).trim();
+                if (!text.isEmpty()) values.add(text);
+            }
+        } else {
+            for (String item : string(value).split(",")) {
+                String text = item.trim();
+                if (!text.isEmpty()) values.add(text);
+            }
+        }
+        return String.join(",", values);
     }
 }

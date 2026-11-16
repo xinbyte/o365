@@ -57,7 +57,6 @@ public class GetOfficeRoleUser {
 			}
 			
 			if(!"".equals(accessToken)) {
-				//List<TaMasterCd> roleList = tmc.getSearchRoles();
 				List<TaMasterCd> roleList = tmc.findByKeyTyStartsWith("SEARCH_ROLE_");
 				int total = 0;
 				if(roleList!=null&&roleList.size()>0) {

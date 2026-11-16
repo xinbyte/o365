@@ -123,7 +123,16 @@ public class ApiController {
     @PatchMapping("/tenants/{seqNo}")
     public Map<String, Object> updateTenant(@PathVariable int seqNo, @RequestBody Map<String, Object> body) {
         TaOfficeInfo updated = tenantAdmin.update(seqNo, body);
-        audit.success(String.valueOf(seqNo), "tenant.update", updated.getRemarks(), "Tenant configuration updated");
+        String detail = body.containsKey("licenseUsageSkuIds")
+                ? "License usage scope updated" : "Tenant configuration updated";
+        audit.success(String.valueOf(seqNo), "tenant.update", updated.getRemarks(), detail);
+        return Collections.singletonMap("data", tenantDto(updated));
+    }
+
+    @PatchMapping("/tenants/{seqNo}/license-scope")
+    public Map<String, Object> updateLicenseScope(@PathVariable int seqNo, @RequestBody Map<String, Object> body) {
+        TaOfficeInfo updated = tenantAdmin.updateLicenseScope(seqNo, body);
+        audit.success(String.valueOf(seqNo), "tenant.update", updated.getRemarks(), "License usage scope updated");
         return Collections.singletonMap("data", tenantDto(updated));
     }
 
@@ -577,6 +586,11 @@ public class ApiController {
     @GetMapping("/tenants/{seqNo}/privileged-users")
     public Map<String, Object> privilegedUsers(@PathVariable int seqNo) {
         return directory.privilegedUsers(seqNo);
+    }
+
+    @GetMapping("/overview/usage")
+    public Map<String, Object> overviewUsage() {
+        return usageReports.portfolio();
     }
 
     @GetMapping("/overview")
@@ -1130,6 +1144,14 @@ public class ApiController {
         dto.put("admins", admins);
         dto.put("licenseUsed", m == null ? 0 : m.getLicenseUsed());
         dto.put("licenseTotal", m == null ? 0 : m.getLicenseTotal());
+        List<String> licenseUsageSkuIds = new ArrayList<String>();
+        if (tenant.getLicenseUsageSkuIds() != null && !tenant.getLicenseUsageSkuIds().isEmpty()) {
+            for (String skuId : tenant.getLicenseUsageSkuIds().split(",")) {
+                String value = skuId.trim();
+                if (!value.isEmpty()) licenseUsageSkuIds.add(value);
+            }
+        }
+        dto.put("licenseUsageSkuIds", licenseUsageSkuIds);
         dto.put("domainsVerified", m == null ? 0 : m.getDomainsVerified());
         dto.put("domainsTotal", m == null ? 0 : m.getDomainsTotal());
         dto.put("secretDays", secretDays);

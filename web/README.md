@@ -22,10 +22,10 @@ Vite 会把 `/api` 代理到 `http://localhost:9527`。
 ## 构建
 
 ```bash
-npm run build
+VITE_USE_MOCK=false VITE_API_BASE=/api/v1 npm run build
 ```
 
-生产环境由根目录 `Dockerfile` 构建，并把 `dist` 复制到 Spring Boot 的 `/app/`；不需要单独的前端容器。
+完整 jar 使用根目录的 `scripts/build-jar.sh`；运行镜像使用 `scripts/build-image.sh` 构建并推送。两者都不是安装步骤。
 
 ## E2E
 

@@ -2304,6 +2304,39 @@ input[type="checkbox"] {
   border-top: 1px solid var(--border);
 }
 
+.scope-list {
+  display: grid;
+  gap: 6px;
+  max-height: 320px;
+  overflow: auto;
+  margin-top: 14px;
+}
+
+.scope-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.scope-row input {
+  margin-top: 3px;
+}
+
+.scope-row span {
+  display: grid;
+  gap: 2px;
+}
+
+.scope-row small {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
 .drawer-subhead strong,
 .role-card strong {
   font-size: 12px;

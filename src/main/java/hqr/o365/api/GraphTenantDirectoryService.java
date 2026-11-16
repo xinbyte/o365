@@ -61,11 +61,19 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
     private static final String USER_SELECT_SIGN_IN = USER_SELECT + ",signInActivity";
 
     private static final class Catalog {
-        private final Map<String, String> names;
+        private final Map<String, String> names = new LinkedHashMap<String, String>();
+        private final Map<String, String> codes = new LinkedHashMap<String, String>();
         private final long expiresAt;
-        private Catalog(Map<String, String> names, long expiresAt) {
-            this.names = names;
+        private Catalog(long expiresAt) {
             this.expiresAt = expiresAt;
+        }
+        private String name(String skuId) {
+            String value = names.get(skuId);
+            return value == null ? skuId : value;
+        }
+        private String code(String skuId) {
+            String value = codes.get(skuId);
+            return value == null ? skuId : value;
         }
     }
 
@@ -116,7 +124,7 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         }
         List<Map<String, Object>> rows = new ArrayList<Map<String, Object>>();
         if (pageNode != null) {
-            Map<String, String> catalog = licenseCatalog(tenant);
+            Catalog catalog = licenseCatalog(tenant);
             Map<String, String> roles = roleMap(tenant);
             for (JsonNode user : pageNode.path("value")) {
                 rows.add(userDto(seqNo, user, catalog, roles));
@@ -139,7 +147,7 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
                                               String q, String status, String role, String license) {
         Map<String, String> query = userQuery(q, status, 999, true);
         JsonNode pageNode = usersPage(tenant, query);
-        Map<String, String> catalog = licenseCatalog(tenant);
+        Catalog catalog = licenseCatalog(tenant);
         Map<String, String> roles = roleMap(tenant);
         List<Map<String, Object>> allRows = new ArrayList<Map<String, Object>>();
         while (pageNode != null) {
@@ -268,11 +276,14 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         dto.put("upn", created.path("userPrincipalName").asText(upn));
         dto.put("status", "Enabled");
         List<String> licenseNames = new ArrayList<String>();
-        Map<String, String> catalog = licenseCatalog(tenant);
+        List<String> licenseCodes = new ArrayList<String>();
+        Catalog catalog = licenseCatalog(tenant);
         for (String skuId : listOf(body.get("licenses"))) {
-            licenseNames.add(catalog.containsKey(skuId) ? catalog.get(skuId) : skuId);
+            licenseNames.add(catalog.name(skuId));
+            licenseCodes.add(catalog.code(skuId));
         }
         dto.put("licenses", licenseNames);
+        dto.put("licenseCodes", licenseCodes);
         dto.put("role", role);
         dto.put("location", string(body.get("location"), usageLocation(tenant)));
         dto.put("lastSignIn", "—");
@@ -396,13 +407,14 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         for (JsonNode sku : response.path("value")) {
             String skuId = sku.path("skuId").asText();
             String partNumber = sku.path("skuPartNumber").asText();
-            String name = config(skuId, friendlySku(partNumber));
+            String name = LicenseNameCatalog.name(partNumber, configuredDecode(skuId, partNumber));
             int total = sku.path("prepaidUnits").path("enabled").asInt(0);
             int assigned = sku.path("consumedUnits").asInt(0);
             Map<String, Object> dto = new LinkedHashMap<String, Object>();
             dto.put("id", skuId);
             dto.put("skuId", skuId);
             dto.put("name", name);
+            dto.put("code", configuredDecode(skuId, LicenseNameCatalog.code(partNumber)));
             dto.put("skuPartNumber", partNumber);
             dto.put("status", sku.path("capabilityStatus").asText());
             dto.put("total", total);
@@ -550,9 +562,12 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
 
         int licenseUsed = 0;
         int licenseTotal = 0;
+        Set<String> licenseScope = splitValues(tenant.getLicenseUsageSkuIds());
         try {
             JsonNode skus = graph.get(tenant, "/subscribedSkus", null, false);
             for (JsonNode sku : skus.path("value")) {
+                String skuId = sku.path("skuId").asText("");
+                if (!licenseScope.isEmpty() && !licenseScope.contains(skuId)) continue;
                 licenseUsed += sku.path("consumedUnits").asInt(0);
                 licenseTotal += sku.path("prepaidUnits").path("enabled").asInt(0);
             }
@@ -1055,15 +1070,17 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         return builder.toString();
     }
 
-    private Map<String, Object> userDto(int seqNo, JsonNode user, Map<String, String> catalog, Map<String, String> roles) {
+    private Map<String, Object> userDto(int seqNo, JsonNode user, Catalog catalog, Map<String, String> roles) {
         String id = user.path("id").asText();
         String name = user.path("displayName").asText();
         List<String> licenses = new ArrayList<String>();
         List<String> licenseIds = new ArrayList<String>();
+        List<String> licenseCodes = new ArrayList<String>();
         for (JsonNode assigned : user.path("assignedLicenses")) {
             String skuId = assigned.path("skuId").asText();
             licenseIds.add(skuId);
-            licenses.add(catalog.containsKey(skuId) ? catalog.get(skuId) : skuId);
+            licenses.add(catalog.name(skuId));
+            licenseCodes.add(catalog.code(skuId));
         }
         Map<String, Object> dto = new LinkedHashMap<String, Object>();
         dto.put("id", id);
@@ -1073,6 +1090,7 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         dto.put("status", user.path("accountEnabled").asBoolean(false) ? "Enabled" : "Disabled");
         dto.put("licenses", licenses);
         dto.put("licenseIds", licenseIds);
+        dto.put("licenseCodes", licenseCodes);
         dto.put("role", roles.containsKey(id) ? roles.get(id) : "—");
         dto.put("location", user.path("usageLocation").asText(""));
         dto.put("givenName", user.path("givenName").asText(""));
@@ -1132,12 +1150,12 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         return roles;
     }
 
-    private Map<String, String> licenseCatalog(TaOfficeInfo tenant) {
+    private Catalog licenseCatalog(TaOfficeInfo tenant) {
         String key = tenant.getTenantId();
         Catalog cached = catalogs.get(key);
         long now = System.currentTimeMillis();
-        if (cached != null && cached.expiresAt > now) return cached.names;
-        Map<String, String> names = new LinkedHashMap<String, String>();
+        if (cached != null && cached.expiresAt > now) return cached;
+        Catalog catalog = new Catalog(now + 300_000L);
         try {
             Map<String, String> query = new LinkedHashMap<String, String>();
             query.put("$select", "skuId,skuPartNumber");
@@ -1145,13 +1163,14 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
             for (JsonNode sku : response.path("value")) {
                 String skuId = sku.path("skuId").asText();
                 String partNumber = sku.path("skuPartNumber").asText();
-                names.put(skuId, config(skuId, friendlySku(partNumber)));
+                catalog.names.put(skuId, LicenseNameCatalog.name(partNumber, configuredDecode(skuId, partNumber)));
+                catalog.codes.put(skuId, configuredDecode(skuId, LicenseNameCatalog.code(partNumber)));
             }
         } catch (GraphException ignored) {
             // fall back to raw SKU IDs
         }
-        catalogs.put(key, new Catalog(names, now + 300_000L));
-        return names;
+        catalogs.put(key, catalog);
+        return catalog;
     }
 
     private String usageLocation(TaOfficeInfo tenant) {
@@ -1181,13 +1200,20 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         return opt.get().getCd();
     }
 
-    private String friendlySku(String partNumber) {
-        if ("ENTERPRISEPACK".equalsIgnoreCase(partNumber)) return "E3";
-        if ("DEVELOPERPACK_E5".equalsIgnoreCase(partNumber) || "ENTERPRISEPREMIUM".equalsIgnoreCase(partNumber)) return "E5";
-        if ("STANDARDWOFFPACK".equalsIgnoreCase(partNumber)) return "A1";
-        if (partNumber != null && partNumber.startsWith("M365EDU_A3")) return "A3";
-        if (partNumber != null && partNumber.startsWith("M365EDU_A5")) return "A5";
-        return partNumber == null ? "" : partNumber;
+    private Set<String> splitValues(String value) {
+        Set<String> values = new HashSet<String>();
+        if (value == null || value.isEmpty()) return values;
+        for (String item : value.split(",")) {
+            String text = item.trim();
+            if (!text.isEmpty()) values.add(text);
+        }
+        return values;
+    }
+
+    private String configuredDecode(String key, String fallback) {
+        Optional<TaMasterCd> opt = masterRepo.findById(key);
+        if (!opt.isPresent() || opt.get().getDecode() == null || opt.get().getDecode().isEmpty()) return fallback;
+        return opt.get().getDecode();
     }
 
     private String initials(String name) {
