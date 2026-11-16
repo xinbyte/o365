@@ -1,5 +1,6 @@
 name: o365-demo
 
+# Single-container demo: Spring Boot serves /api/v1 and the React UI at /app/.
 services:
   backend:
     build:
@@ -7,22 +8,12 @@ services:
       dockerfile: Dockerfile
     environment:
       SPRING_PROFILES_ACTIVE: demo
+      DEMO_MODE_ENABLED: "true"
+      SESSION_COOKIE_SECURE: "${SESSION_COOKIE_SECURE:-false}"
     volumes:
       - o365-demo-data:/data
     ports:
-      - "19528:9527"
-    restart: unless-stopped
-
-  web:
-    build:
-      context: ../web
-      args:
-        VITE_USE_MOCK: "false"
-        VITE_API_BASE: "/api/v1"
-    ports:
-      - "18082:80"
-    depends_on:
-      - backend
+      - "${APP_PORT:-18082}:9527"
     restart: unless-stopped
 
 volumes:

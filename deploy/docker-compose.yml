@@ -1,24 +1,29 @@
+# Single-container deployment: Spring Boot serves both /api/v1 and the React UI at /app/.
+# The container is reachable on the LAN by default. Put a TLS reverse proxy in
+# front for public HTTPS; see docs/https-deployment.md.
 services:
   backend:
     build:
       context: ..
       dockerfile: Dockerfile
+    environment:
+      # Set to "true" when the public site is HTTPS behind the reverse proxy.
+      SESSION_COOKIE_SECURE: "${SESSION_COOKIE_SECURE:-false}"
+      # Optional native TLS (provided PKCS12 or self-signed).
+      TLS_ENABLED: "${TLS_ENABLED:-false}"
+      TLS_MODE: "${TLS_MODE:-self-signed}"
+      TLS_KEY_STORE: "${TLS_KEY_STORE:-/data/tls/o365.p12}"
+      TLS_KEY_STORE_PASSWORD: "${TLS_KEY_STORE_PASSWORD:-CHANGE_ME}"
+      TLS_KEY_STORE_TYPE: "${TLS_KEY_STORE_TYPE:-PKCS12}"
+      TLS_KEY_ALIAS: "${TLS_KEY_ALIAS:-o365}"
+      TLS_CN: "${TLS_CN:-o365.local}"
+      TLS_DAYS: "${TLS_DAYS:-825}"
     volumes:
       - o365-real-data:/data
     ports:
-      - "19527:9527"
-    restart: unless-stopped
-
-  web:
-    build:
-      context: ../web
-      args:
-        VITE_USE_MOCK: "false"
-        VITE_API_BASE: "/api/v1"
-    ports:
-      - "18081:80"
-    depends_on:
-      - backend
+      # Default: http://<host>:18081/app/
+      # Native TLS: APP_PORT=18443 APP_CONTAINER_PORT=8443 ...
+      - "${APP_PORT:-18081}:${APP_CONTAINER_PORT:-9527}"
     restart: unless-stopped
 
 volumes:
