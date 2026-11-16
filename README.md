@@ -1,7 +1,7 @@
 # o365
 O365管理系统是一个以java语言开发的基于Microsoft Graph Restful API的多全局管理系统，理论上支持任何Office全局的管理(A1,A3,A1P,E3,E5等)，你可以很方便的使用它来批量添加，批量删除，批量启用，批量禁用，搜索和查看用户，绑定解绑域名，生成邀请码，邀请朋友注册，提升和收回管理员权限，更新密钥，查看订阅，分配订阅(创新用户时)，查看单全局或多全局报告，登录同时需要微信许可（此功能默认关闭）
 
-> 新前端（React `/app/`）的功能状态、真实后端对接情况、mock 清单与执行计划见 [`docs/frontend-backend-status-2026-11.md`](docs/frontend-backend-status-2026-11.md)。发布、E2E 与回滚检查见 [`docs/release-checklist-2026-11.md`](docs/release-checklist-2026-11.md)。
+> 旧 Thymeleaf/EasyUI 管理面板已移除，统一使用 React `/app/`；`/` 会跳转到 `/app/`。空库首次访问使用登录页的 **First-time setup** 创建管理员，邀请链接使用 `/app/refer?inviteCd=...`。功能状态、真实后端对接情况见 [`docs/frontend-backend-status-2026-11.md`](docs/frontend-backend-status-2026-11.md)。发布、E2E 与回滚检查见 [`docs/release-checklist-2026-11.md`](docs/release-checklist-2026-11.md)。默认 Docker 镜像为单容器，Spring Boot 同时提供 `/app/` 和 `/api/v1`；HTTPS 默认由反向代理终止，程序可选开启原生 TLS；见 [`docs/https-deployment.md`](docs/https-deployment.md)。
 
 ## 最低环境需求
 | 类型 | - |
@@ -20,6 +20,9 @@ O365管理系统是一个以java语言开发的基于Microsoft Graph Restful API
 
 
 ## 功能介绍
+
+> 以下旧版 EasyUI 操作说明保留用于功能对照；实际界面已统一为 React `/app/`，旧面板入口已删除。
+
 ### 首页预览  
   ![alt 首页](https://github.com/vanyouseea/o365/blob/master/pic/001.PNG)
   登录后请根据首页介绍，先创建APP，然后赋予以下权限，需要注意的是，API权限请务必选择**应用程序**

@@ -1,0 +1,273 @@
+# 部署与 HTTPS
+
+> 最后更新：2026-11-16  
+> 默认镜像：单容器，Spring Boot 同时提供 `/api/v1` 和 React `/app/`  
+> 结论：HTTPS 默认由反向代理终止；程序本身默认只提供 HTTP，可选开启原生 TLS（已有证书或自签证书）。
+
+---
+
+## 1. 单容器架构
+
+前端和后端已经打包进同一个镜像：
+
+```text
+Browser
+  │ HTTPS :443
+  ▼
+Nginx / Caddy / Traefik
+  │ HTTP
+  ▼
+o365 容器 :9527
+  ├── /app/       React 管理界面
+  ├── /api/v1/    Spring Boot API
+  └── /           302 → /app/
+```
+
+默认 Compose 只有一个服务：
+
+```bash
+docker compose -f deploy/docker-compose.yml up -d --build
+```
+
+默认访问：
+
+```text
+http://<host>:18081/app/
+http://<host>:18081/          # 302 → /app/
+```
+
+空库首次访问 `/app/` 时使用 **First-time setup** 创建管理员。邀请链接使用 `/app/refer?inviteCd=...`。
+
+默认端口绑定到所有网卡，方便局域网测试。生产环境建议只让反向代理访问该端口，或者用防火墙限制来源。
+
+---
+
+## 2. 默认模式：反向代理终止 TLS（推荐）
+
+### Nginx 示例
+
+```nginx
+server {
+  listen 443 ssl http2;
+  server_name o365.example.com;
+
+  ssl_certificate     /etc/letsencrypt/live/o365.example.com/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/o365.example.com/privkey.pem;
+
+  add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+
+  location / {
+    proxy_pass http://127.0.0.1:18081;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto https;
+  }
+}
+
+server {
+  listen 80;
+  server_name o365.example.com;
+  return 301 https://$host$request_uri;
+}
+```
+
+### Caddy 示例
+
+```caddy
+o365.example.com {
+  reverse_proxy 127.0.0.1:18081
+}
+```
+
+Caddy 会自动申请和续期证书，并自动发送 `X-Forwarded-*`。
+
+### 关键点
+
+- 后端已配置：
+
+```properties
+server.forward-headers-strategy=framework
+```
+
+这样 `request.isSecure()`、重定向和 HSTS 会按原始 HTTPS 请求处理。
+- Session Cookie 通过 Tomcat CookieProcessor 设置 `SameSite=Lax`。
+- Session Cookie 的 `Secure` 标记由应用显式控制，默认关闭以兼容本地 HTTP。公网 HTTPS 部署请设置：
+
+```bash
+SESSION_COOKIE_SECURE=true docker compose -f deploy/docker-compose.yml up -d
+```
+
+如果仍用 `http://` 访问，请不要打开该选项，否则浏览器不会回传会话 Cookie。
+- HSTS 建议在反代层配置；Spring Boot 在 `request.isSecure()` 时也会返回 HSTS。
+- 证书续期、HTTP→HTTPS 跳转、HSTS 都由反代负责。
+
+---
+
+## 3. 可选模式：程序原生 TLS
+
+程序默认 `TLS_ENABLED=false`，只监听 HTTP `9527`。
+
+开启后监听 `8443`，使用 `application-tls.properties`：
+
+```properties
+server.port=8443
+server.ssl.enabled=true
+server.ssl.key-store=file:${TLS_KEY_STORE}
+server.ssl.key-store-password=${TLS_KEY_STORE_PASSWORD}
+server.ssl.key-store-type=${TLS_KEY_STORE_TYPE:PKCS12}
+server.ssl.key-alias=${TLS_KEY_ALIAS:o365}
+server.servlet.session.cookie.secure=true
+```
+
+容器入口脚本会在 `TLS_ENABLED=true` 时自动追加 `tls` profile。
+
+### 3.1 使用已有证书
+
+Spring Boot 2.4 建议使用 PKCS12。把 PEM 转成 PKCS12：
+
+```bash
+openssl pkcs12 -export \
+  -in fullchain.pem \
+  -inkey privkey.pem \
+  -out o365.p12 \
+  -name o365 \
+  -passout pass:"$TLS_KEY_STORE_PASSWORD"
+```
+
+运行：
+
+```bash
+docker run --rm \
+  -p 18443:8443 \
+  -v "$PWD/data:/data" \
+  -v "$PWD/tls:/tls:ro" \
+  -e TLS_ENABLED=true \
+  -e TLS_MODE=provided \
+  -e TLS_KEY_STORE=/tls/o365.p12 \
+  -e TLS_KEY_STORE_PASSWORD='change-this' \
+  -e TLS_KEY_ALIAS=o365 \
+  o365:latest
+```
+
+访问：
+
+```text
+https://<host>:18443/app/
+```
+
+### 3.2 默认自签证书
+
+`TLS_ENABLED=true` 且未提供证书时，使用 `TLS_MODE=self-signed`：
+
+```bash
+docker run --rm \
+  -p 18443:8443 \
+  -v "$PWD/data:/data" \
+  -e TLS_ENABLED=true \
+  -e TLS_MODE=self-signed \
+  -e TLS_CN=o365.local \
+  -e TLS_KEY_STORE_PASSWORD='change-this' \
+  o365:latest
+```
+
+首次启动会在 `/data/tls/o365.p12` 生成自签证书并持久化。容器重建后复用同一证书。
+
+自签证书只建议用于：
+
+- 局域网
+- 内网测试
+- 临时环境
+
+公网使用自签证书会出现浏览器警告。不要把一个固定私钥打包进镜像。
+
+### 3.3 使用 Compose 开启原生 TLS
+
+```bash
+APP_PORT=18443 \
+APP_CONTAINER_PORT=8443 \
+TLS_ENABLED=true \
+TLS_MODE=self-signed \
+TLS_KEY_STORE_PASSWORD='change-this' \
+docker compose -f deploy/docker-compose.yml up -d --build
+```
+
+访问：
+
+```text
+https://<host>:18443/app/
+```
+
+### 3.4 环境变量
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `APP_PORT` | `18081` | 宿主机端口（真实栈） |
+| `APP_CONTAINER_PORT` | `9527` | 容器端口；原生 TLS 时设为 `8443` |
+| `TLS_ENABLED` | `false` | 是否开启原生 TLS |
+| `TLS_MODE` | `self-signed` | `self-signed` 或 `provided` |
+| `TLS_KEY_STORE` | `/data/tls/o365.p12` | PKCS12 路径 |
+| `TLS_KEY_STORE_PASSWORD` | `CHANGE_ME` | keystore 密码，生产必须修改 |
+| `TLS_KEY_STORE_TYPE` | `PKCS12` | keystore 类型 |
+| `TLS_KEY_ALIAS` | `o365` | 证书别名 |
+| `TLS_CN` | `o365.local` | 自签证书 CN |
+| `TLS_DAYS` | `825` | 自签证书有效天数 |
+| `SESSION_COOKIE_SECURE` | `false` | 反代 HTTPS 时设为 `true`；原生 TLS 自动为 `true` |
+
+---
+
+## 4. Demo 单容器
+
+```bash
+docker compose -f deploy/docker-compose.demo.yml up -d --build
+```
+
+访问：
+
+```text
+http://<host>:18082/app/
+```
+
+Demo 账号：
+
+```text
+admin / demo123
+```
+
+Compose 已设置 `DEMO_MODE_ENABLED=true`；如果手动用 `SPRING_PROFILES_ACTIVE=demo` 启动，必须同时设置该变量，否则应用会拒绝启动。
+
+---
+
+## 5. 验证
+
+默认 HTTP：
+
+```bash
+curl -I http://127.0.0.1:18081/app/
+curl -I http://127.0.0.1:18081/api/v1/auth/me
+```
+
+原生 TLS：
+
+```bash
+curl -kI https://127.0.0.1:18443/app/
+```
+
+检查容器健康状态：
+
+```bash
+docker inspect --format '{{.State.Health.Status}}' <container>
+```
+
+---
+
+## 6. 安全清单
+
+- 生产环境公网只开放反代 `443`
+- 局域网测试可保留 `18081` 对所有网卡开放；测试结束后用防火墙限制来源
+- 生产环境必须修改 `TLS_KEY_STORE_PASSWORD`
+- 自签证书只用于内网/测试
+- 证书文件不要提交到 Git
+- 备份 `data/` 和 TLS keystore
+- 反代层开启 HSTS 和 HTTP→HTTPS 跳转
