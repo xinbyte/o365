@@ -1,154 +1,203 @@
-# o365
-O365管理系统是一个以java语言开发的基于Microsoft Graph Restful API的多全局管理系统，理论上支持任何Office全局的管理(A1,A3,A1P,E3,E5等)，你可以很方便的使用它来批量添加，批量删除，批量启用，批量禁用，搜索和查看用户，绑定解绑域名，生成邀请码，邀请朋友注册，提升和收回管理员权限，更新密钥，查看订阅，分配订阅(创新用户时)，查看单全局或多全局报告，登录同时需要微信许可（此功能默认关闭）
+# O365 Admin
 
-> 旧 Thymeleaf/EasyUI 管理面板已移除，统一使用 React `/app/`；`/` 会跳转到 `/app/`。空库首次访问使用登录页的 **First-time setup** 创建管理员，邀请链接使用 `/app/refer?inviteCd=...`。功能状态、真实后端对接情况见 [`docs/frontend-backend-status-2026-11.md`](docs/frontend-backend-status-2026-11.md)。发布、E2E 与回滚检查见 [`docs/release-checklist-2026-11.md`](docs/release-checklist-2026-11.md)。默认 Docker 镜像为单容器，Spring Boot 同时提供 `/app/` 和 `/api/v1`；HTTPS 默认由反向代理终止，程序可选开启原生 TLS；见 [`docs/https-deployment.md`](docs/https-deployment.md)。
+个人/内部使用的 Microsoft 365 多租户管理面板。Spring Boot + React，通过 Microsoft Graph 管理租户、用户、许可证、域名、应用、邀请和报表。
 
-## 最低环境需求
-| 类型 | - |
-| ---- | ----|
-| CPU | 1C |
-| RAM | 0.75G |
-| 硬盘 | 5GB |
+## 特性
 
-## heroku已不支持免费部署，故而删除体验网址  
-## ~~体验o365 in heroku~~  
-~~o365已部署于heroku,你可以访问以下路径体验最新版的o365,你也可以将工程fork到自己的仓库用自己的heroku账号进行部署（推荐）~~  
-~~https://oo365.herokuapp.com~~  
-  
-~~**特别提示**~~  
-~~heroku 超过30分钟不被访问数据就会被销毁，所以仅能用来体验o365的功能，有需求的话还是建议部署到自己的VPS，群晖或者杜甫上~~  
+- 单容器：Spring Boot 同时提供 React `/app/` 和 API `/api/v1`
+- 多租户：租户创建、同步、健康状态、密钥管理
+- 用户：搜索、分页、创建、启用/禁用、删除、完整资料编辑、管理员角色、许可证
+- 域名、应用凭据、邀请码、报表、审计、通知、Job Center
+- 会话登录、RBAC（ADMIN/OPERATOR/VIEWER）、Step-up、限流、Origin/Referer 校验、CSP
+- 默认 H2 文件数据库；容器数据持久化在 `/data`
+- Demo 模式，无需真实租户即可体验 UI
 
-
-## 功能介绍
-
-> 以下旧版 EasyUI 操作说明保留用于功能对照；实际界面已统一为 React `/app/`，旧面板入口已删除。
-
-### 首页预览  
-  ![alt 首页](https://github.com/vanyouseea/o365/blob/master/pic/001.PNG)
-  登录后请根据首页介绍，先创建APP，然后赋予以下权限，需要注意的是，API权限请务必选择**应用程序**
-  | API名 | 大致作用 |
-  | ---- | ----|
-  | Application.ReadWrite.All | 用于新增密钥的功能 |
-  | Application.ReadWrite.OwnedBy | 用于新增密钥的功能 |
-  | Directory.ReadWrite.All | 用于订阅，域名，用户管理的功能 |
-  | RoleManagement.ReadWrite.Directory | 用于特权角色的管理 |
-  | User.ManageIdentities.All | 用于用户的管理 |
-  | User.ReadWrite.All | 用于用户的管理 |
-  | Reports.Read.All | 用于生成Onedrive,Exchange详细报告 |
-  | Sites.FullControl.All | 用于检验SPO |
-  | Domain.ReadWrite.All | 用于域名操作 |
-
-### [配置和报告] -> Office配置  
-  - **新增**  
-    将刚才得到的3个要素填入
-    ![alt 填入APP信息](https://github.com/vanyouseea/o365/blob/master/pic/002.PNG)  
-    PS 配置根据备注排序，如果你想要有序，可以设置备注  
-  - **删除**，**修改**，**刷新**不做介绍  
-  - **导入**  
-    如果不想麻烦，也可以使用导入功能，先下载模板，填写好信息后，可以批量导入  
-    ![alt 导入](https://github.com/vanyouseea/o365/blob/master/pic/003.PNG)  
-  - **导出**  
-    将所有APP信息导出为csv文件  
-  - **切换全局**  
-    选中一行后，点击切换全局，O365很多的TAB工作的前提是需要有一个当前全局为是的APP，被选中的行将会以浅蓝色标记  
-    ![alt 切换全局](https://github.com/vanyouseea/o365/blob/master/pic/004.PNG)  
-  - **更新密钥**  
-    将创建一个过期时间为2099-12-31的新密钥，成功后会替换现有密钥，若不想更改现有密钥，请取消  
-    ![alt 更新密钥](https://github.com/vanyouseea/o365/blob/master/pic/005.PNG)  
-  - **校验**  
-    校验只验证APP 3要素的正确性(**不包含权限的校验**)
-  - **生成报告**  
-    选一行后，点击此按钮，会生成总览报告，此报告可以在Office总览报告中找到  
-    ![alt 更新密钥](https://github.com/vanyouseea/o365/blob/master/pic/006.PNG)  
-  - **On/Off**  
-    显示/隐藏APPID和密钥  
-  - **帮助**  
-    有什么问题，你可以尝试点击帮助了解更多  
-  
-### [用户] -> 管理用户  
-  ![alt 用户首页](https://github.com/vanyouseea/o365/blob/master/pic/007.PNG)  
-  - **添加**  
-    ![alt 添加](https://github.com/vanyouseea/o365/blob/master/pic/007.5.PNG)  
-  - **批量添加**  
-    批量添加有2种策略，一种是随机5字符，另外一种是自增长数字  
-    ![alt 批量添加](https://github.com/vanyouseea/o365/blob/master/pic/008.PNG)  
-  - **删除**，**刷新**不做介绍  
-  - **启用**，**禁用**  
-    分别为启用和禁用选中的用户  
-  - **提权**，**撤权**  
-    分别为提升或撤销一个用户为全局管理员  
-    同时他们支持更多角色的权限赋予与收回， 你可以在[配置和报告] -> 系统配置中修改关键字DEFAULT_ADMIN_ROLE_ID的值为其他的admin的role，比如通过这种方式，你可以提升一个用户为用户管理员  
-    ![alt 批量添加](https://github.com/vanyouseea/o365/blob/master/pic/009.PNG)  
-  - **域名**  
-    你可以绑定或者解绑全局上的非默认域名，删除域名时是异步删除，如果域名依赖越多则花费越久，最多需要花费24小时，MS原话如下  
-    > Prior to calling forceDelete, you must update or remove any references to Exchange as the provisioning service  
-    > It can take up to 24 hours to remove a domain. Domains with many dependencies tend to take longer than others  
-    
-    PS: 如果域名托管在CF并且在O365系统中配置了正确的CF_AUTH_EMAIL和CF_AUTH_KEY，那么绑定域名时程序会自动添加TXT记录到CF并进行认证，无需人工干涉，实现域名一键绑定  
-  - **搜索**  
-    可以搜索名字和邮箱前缀  
-  - **帮助**  
-    有什么问题，你可以尝试点击帮助了解更多  
-  
-### [用户] -> 查看特权用户  
-  ![alt 查看特权用户](https://github.com/vanyouseea/o365/blob/master/pic/010.PNG)  
-### [许可证] -> 查看许可证  
-  ![alt 查看许可证](https://github.com/vanyouseea/o365/blob/master/pic/011.PNG)  
-### [配置和报告] -> Office总览报告  
-  - **手动执行**  
-    生成所有全局的总览报告，此报告包含总用户数，管理员数和SPO可用性  
-    ![alt 查看许可证](https://github.com/vanyouseea/o365/blob/master/pic/012.PNG)  
-    + 灰色代表无效全局  
-    + 红色代表代表全局无管理员或者无管理员存活的全局  
-    + 橙色代表SPO为0的全局  
-  - **下载Exchange报告**  
-    生成选中全局的Exchange报告，此报告包含了所有用户的邮件使用情况   
-  - **下载Onedrive报告**  
-    生成选中全局的Onedrive报告，此报告包含了所有用户的Onedrive使用情况  
-    由于微软更新了隐私策略，以上2个报告中的用户的信息和url会以乱码代替，如果想要查看真实的用户，请以管理员账号登录https://admin.microsoft.com/#/homepage
-    选择**设置**->**组织设置**->**报告**，取消勾选 **在所有报告中，显示用户、组和站点的已取消识别的名称**即可显示真实信息  
- 
-  
-### [配置和报告] -> 系统配置  
-  WX_CALLBACK_IND  
-  WX_CALLBACK_TOKEN  
-  WX_CORPID  
-  WX_CORPSECRET  
-  WX_AGENTID  
-  WX_CALLBACK_AESKEY  
-  以上6个参数的设置请参考word文档, https://github.com/vanyouseea/o365/blob/master/docs/%E9%85%8D%E7%BD%AE%E5%BE%AE%E4%BF%A1%E5%93%8D%E5%BA%94.docx  
-  **请谨慎使用，此6个变量的配置非必须，只是为了增强管理员账号的安全，如果未通过，请立即把WX_CALLBACK_IND设为N，避免把自己关外面**
-
-# Docker
-
-单容器同时提供 React `/app/` 和 API `/api/v1`：
+## Docker 安装
 
 ```bash
 docker compose -f deploy/docker-compose.yml up -d --build
 ```
 
-访问 `http://<host>:18081/app/`，首次打开使用 First-time setup 创建管理员。
+访问 `http://<host>:18081/app/`。空库首次访问使用 **First-time setup** 创建管理员；邀请链接为 `/app/refer?inviteCd=...`。
 
-常用配置：
-
-```text
-APP_PORT=18081
-APP_MEMORY_LIMIT=1g
-APP_CPUS=2.0
-TZ=Asia/Shanghai
-SESSION_COOKIE_SECURE=true   # 反向代理 HTTPS 时
-```
-
-运行镜像使用 Alpine JRE，非 root（UID/GID `10001`），根文件系统只读；仅 `/data` 和 `/tmp` 可写。使用 bind mount 时需执行：
+更新、日志、停止：
 
 ```bash
-sudo chown -R 10001:10001 /path/to/o365/data
+docker compose -f deploy/docker-compose.yml up -d --build
+docker compose -f deploy/docker-compose.yml logs -f backend
+docker compose -f deploy/docker-compose.yml down
 ```
 
-Demo：
+### 环境变量
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `APP_PORT` | `18081` | 宿主机端口 |
+| `APP_CONTAINER_PORT` | `9527` | 容器端口；原生 TLS 设为 `8443` |
+| `APP_MEMORY_LIMIT` | `1g` | 容器内存上限 |
+| `APP_CPUS` | `2.0` | 容器 CPU 上限 |
+| `TZ` | `UTC` | JVM/日志时区，如 `Asia/Shanghai` |
+| `SESSION_COOKIE_SECURE` | `false` | 反代 HTTPS 时设为 `true` |
+| `TLS_ENABLED` | `false` | 开启应用原生 TLS |
+| `TLS_MODE` | `self-signed` | `self-signed` 或 `provided` |
+| `TLS_KEY_STORE` | `/data/tls/o365.p12` | PKCS12 证书路径 |
+| `TLS_KEY_STORE_PASSWORD` | `CHANGE_ME` | 证书密码，生产必须修改 |
+| `TLS_KEY_STORE_TYPE` | `PKCS12` | keystore 类型 |
+| `TLS_KEY_ALIAS` | `o365` | 证书别名 |
+| `TLS_CN` | `o365.local` | 自签证书 CN |
+| `TLS_DAYS` | `825` | 自签证书有效天数 |
+| `JAVA_OPTS` | 空 | 留空使用镜像默认 JVM 参数 |
+| `DB_POOL_MAX` | `5` | Hikari 最大连接数 |
+| `DB_POOL_MIN` | `1` | Hikari 最小空闲连接数 |
+| `TOMCAT_THREADS_MAX` | `100` | Tomcat 最大线程数 |
+| `TOMCAT_THREADS_MIN_SPARE` | `10` | Tomcat 最小空闲线程数 |
+
+### 注意事项
+
+- `TLS_KEY_STORE_PASSWORD` 默认值仅用于测试，生产必须修改。
+- `TLS_MODE=provided` 时，证书文件必须对容器内 UID `10001` 可读。
+- 根文件系统只读，只有 `/data` 和 `/tmp` 可写；数据、证书和备份都在 `/data`。
+- 使用 bind mount 时，需要让 UID `10001` 可写数据目录：
+  ```bash
+  sudo chown -R 10001:10001 /path/to/o365/data
+  ```
+- `APP_MEMORY_LIMIT` 建议不低于 `768m`；`JAVA_OPTS` 留空即可，手动覆盖时需保留合适的 `MaxRAMPercentage` 或设置 `-Xmx`。
+- 公网部署必须使用 HTTPS 反代，并设置 `SESSION_COOKIE_SECURE=true`；不要直接暴露 `9527`。
+- H2 只适合单实例；升级/迁移前备份 `/data`，不要同时运行多个实例。
+- Demo 仅用于测试，不要使用 `admin / demo123` 作为生产凭据。
+
+完整的 HTTPS、反代和原生 TLS 配置见 [`docs/https-deployment.md`](docs/https-deployment.md)。
+
+### 完整 Compose
+
+仓库已包含 `deploy/docker-compose.yml`，内容如下。该文件位于 `deploy/`，所以 `context: ..` 指向仓库根目录；如果保存到仓库根目录，请改为 `context: .`。
+
+```yaml
+services:
+  backend:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    environment:
+      SESSION_COOKIE_SECURE: "${SESSION_COOKIE_SECURE:-false}"
+      TLS_ENABLED: "${TLS_ENABLED:-false}"
+      TLS_MODE: "${TLS_MODE:-self-signed}"
+      TLS_KEY_STORE: "${TLS_KEY_STORE:-/data/tls/o365.p12}"
+      TLS_KEY_STORE_PASSWORD: "${TLS_KEY_STORE_PASSWORD:-CHANGE_ME}"
+      TLS_KEY_STORE_TYPE: "${TLS_KEY_STORE_TYPE:-PKCS12}"
+      TLS_KEY_ALIAS: "${TLS_KEY_ALIAS:-o365}"
+      TLS_CN: "${TLS_CN:-o365.local}"
+      TLS_DAYS: "${TLS_DAYS:-825}"
+      TZ: "${TZ:-UTC}"
+      JAVA_OPTS: "${JAVA_OPTS:-}"
+      DB_POOL_MAX: "${DB_POOL_MAX:-5}"
+      DB_POOL_MIN: "${DB_POOL_MIN:-1}"
+      TOMCAT_THREADS_MAX: "${TOMCAT_THREADS_MAX:-100}"
+      TOMCAT_THREADS_MIN_SPARE: "${TOMCAT_THREADS_MIN_SPARE:-10}"
+    volumes:
+      - o365-real-data:/data
+    ports:
+      - "${APP_PORT:-18081}:${APP_CONTAINER_PORT:-9527}"
+    restart: unless-stopped
+    mem_limit: "${APP_MEMORY_LIMIT:-1g}"
+    cpus: "${APP_CPUS:-2.0}"
+    stop_grace_period: 30s
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  o365-real-data:
+```
+
+## Demo
 
 ```bash
 docker compose -f deploy/docker-compose.demo.yml up -d --build
 ```
 
-访问 `http://<host>:18082/app/`。完整部署、原生 TLS 和反向代理配置见 [`docs/https-deployment.md`](docs/https-deployment.md)。
+访问 `http://<host>:18082/app/`。
+
+```text
+用户名：admin
+密码：demo123
+```
+
+Demo 固定使用 `SPRING_PROFILES_ACTIVE=demo` 和 `DEMO_MODE_ENABLED=true`，只读写本地快照数据，不调用 Microsoft Graph；不要用于生产。
+
+## 开发
+
+依赖：
+
+- JDK 11
+- Maven 3.6+
+- Node.js 22
+
+后端：
+
+```bash
+mvn spring-boot:run
+```
+
+前端：
+
+```bash
+cd web
+npm ci
+npm run dev
+```
+
+默认使用 mock 数据，访问 `http://localhost:5173/app/`。
+
+连接本地后端：
+
+```bash
+VITE_USE_MOCK=false npm run dev
+```
+
+Vite 将 `/api` 代理到 `http://localhost:9527`。生产构建：
+
+```bash
+cd web
+npm run build
+```
+
+## Microsoft Graph 权限
+
+应用需要使用**应用程序权限**，不是委托权限。
+
+| 权限 | 用途 |
+|---|---|
+| `User.ReadWrite.All` | 用户管理 |
+| `Directory.ReadWrite.All` | 目录、用户、域名 |
+| `RoleManagement.ReadWrite.Directory` | 管理员角色 |
+| `Domain.ReadWrite.All` | 域名操作 |
+| `Reports.Read.All` | Exchange/OneDrive 使用报告 |
+| `Application.Read.All` | 应用与密钥信息 |
+| `Application.ReadWrite.All` | 密钥轮换/新增 |
+| `Sites.FullControl.All` | SharePoint/OneDrive 健康检查 |
+
+部分旧流程可能还需要 `User.ManageIdentities.All`。
+
+## 限制
+
+- 不实现 MFA、条件访问、用户风险、邀请邮件发送和 Cloudflare DNS 写入。
+- 定位为个人/内部管理工具，不作为多租户 SaaS 对外开放。
+
+## 文档
+
+- [部署与 HTTPS](docs/https-deployment.md)
+- [功能状态与后端对接](docs/frontend-backend-status-2026-11.md)
+- [发布与回滚检查](docs/release-checklist-2026-11.md)
+- [微信登录回调配置](docs/配置微信响应.docx)
+
+## License
+
+[MIT](LICENSE)
