@@ -1,0 +1,7 @@
+services:
+  demo:
+    build: .
+    container_name: o365-web-demo
+    ports:
+      - "18081:80"
+    restart: unless-stopped

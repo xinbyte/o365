@@ -1,0 +1,223 @@
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import {
+  AlertTriangle,
+  ArrowRight,
+  Bell,
+  Building2,
+  Globe2,
+  KeyRound,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Users,
+} from 'lucide-react'
+import { nf, pct } from '../lib/format'
+import { useAuditEvents, useData, usePortfolioHistory } from '../lib/data'
+import { useAuth } from '../lib/auth'
+import { useTenant } from '../lib/tenant'
+import type { Alert } from '../types'
+import { Avatar, Badge, Card, CardHeader, HealthRing, KpiCard, PageHeader } from '../components/ui'
+import { ChartCard, ExchangeChart, LicenseTrendChart, OneDriveDonut, UserGrowthChart } from '../components/charts'
+
+export default function DashboardPage() {
+  const navigate = useNavigate()
+  const { tenants, source, error: dataError, refresh } = useData()
+  const [historyDays, setHistoryDays] = useState(30)
+  const { history: portfolioHistory, loading: historyLoading, error: historyError } = usePortfolioHistory(historyDays)
+  const { events: auditItems, loading: auditLoading } = useAuditEvents({ size: 6 })
+  const { user, canWrite } = useAuth()
+  const { current } = useTenant()
+  const [refreshing, setRefreshing] = useState(false)
+  const isDemo = user?.mode === 'demo'
+  const showMockVisuals = source === 'mock' || isDemo
+  // Intentionally aggregate /tenants here: the dashboard needs per-tenant tags
+  // for alert drill-down. /overview remains a lightweight portfolio endpoint.
+  const totalUsers = tenants.reduce((sum, tenant) => sum + tenant.users, 0)
+  const totalAdmins = tenants.reduce((sum, tenant) => sum + tenant.admins, 0)
+  const totalAssigned = tenants.reduce((sum, tenant) => sum + tenant.licenseUsed, 0)
+  const totalSeats = tenants.reduce((sum, tenant) => sum + tenant.licenseTotal, 0)
+  const totalDomains = tenants.reduce((sum, tenant) => sum + tenant.domainsTotal, 0)
+  const verifiedDomains = tenants.reduce((sum, tenant) => sum + tenant.domainsVerified, 0)
+  const activeTenants = tenants.filter((tenant) => tenant.status === 'Active').length
+  const riskTenants = [...tenants].filter((tenant) => tenant.metricsAvailable !== false && tenant.healthTone !== 'healthy').sort((a, b) => a.health - b.health).slice(0, 4)
+  const liveAlerts: Alert[] = tenants.filter((tenant) => tenant.metricsAvailable !== false && tenant.healthTone !== 'healthy').map((tenant) => ({
+    id: `live-${tenant.id}`,
+    severity: tenant.healthTone === 'critical' ? 'critical' : 'warning',
+    title: tenant.tags[0] ?? 'Tenant needs attention',
+    tenant: tenant.name,
+    detail: tenant.tags.join(' · '),
+    time: tenant.lastSync,
+  }))
+  const alertItems = liveAlerts
+  const openAlerts = alertItems.filter((alert) => alert.severity !== 'info').length
+  const criticalAlerts = alertItems.filter((alert) => alert.severity === 'critical').length
+
+  const refreshDashboard = async () => {
+    setRefreshing(true)
+    try {
+      await refresh()
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  return (
+    <>
+      <PageHeader
+        eyebrow="Portfolio overview"
+        title="Good morning, Mia"
+        description="Tenant health, license capacity, and recent activity across your Microsoft 365 portfolio."
+        actions={
+          <>
+            <Badge tone={source === 'mock' ? 'neutral' : isDemo ? 'warning' : 'success'} dot>{source === 'mock' ? 'Demo data' : isDemo ? 'Demo API' : 'Backend API'}</Badge>
+            <select className="select select-compact" value={historyDays} onChange={(event) => setHistoryDays(Number(event.target.value))} aria-label="History range">
+              <option value={7}>Last 7 days</option>
+              <option value={30}>Last 30 days</option>
+              <option value={90}>Last 90 days</option>
+            </select>
+            <button className="btn btn-secondary btn-sm" onClick={refreshDashboard} disabled={refreshing}><RefreshCw size={15} className={refreshing ? 'spin' : undefined} /> {refreshing ? 'Refreshing…' : 'Refresh'}</button>
+            <button className="btn btn-primary btn-sm" onClick={() => navigate('/tenants?create=1')} disabled={!canWrite} title={canWrite ? undefined : 'Read-only role'}><Plus size={15} /> Add tenant</button>
+          </>
+        }
+      />
+
+      {dataError ? <div className="inline-empty">{dataError}</div> : null}
+
+      {!dataError && tenants.length === 0 ? (
+        <div className="onboarding-banner">
+          <Building2 size={20} />
+          <div>
+            <strong>No tenants connected yet</strong>
+            <p>Add your first Microsoft 365 tenant, validate its app credentials, and sync health metrics to unlock the dashboard.</p>
+          </div>
+          <Link to="/tenants?create=1" className="btn btn-primary btn-sm"><Plus size={15} /> Add tenant</Link>
+        </div>
+      ) : null}
+
+      <div className="kpi-grid">
+        <KpiCard label="Tenants" value={String(tenants.length)} delta={showMockVisuals ? '+1 this month' : undefined} tone="positive" icon={<Building2 size={17} />} footnote={`${activeTenants} active`} />
+        <KpiCard label="Users" value={nf.format(totalUsers)} delta={showMockVisuals ? '+3.2% MoM' : undefined} tone="positive" icon={<Users size={17} />} footnote="Portfolio" />
+        <KpiCard label="Administrators" value={String(totalAdmins)} delta={showMockVisuals ? '-2 disabled' : undefined} tone="negative" icon={<ShieldCheck size={17} />} footnote="Privileged" />
+        <KpiCard label="License utilization" value={`${pct(totalAssigned, totalSeats)}%`} delta={showMockVisuals ? '+4pp MoM' : undefined} tone="warning" icon={<KeyRound size={17} />} footnote="Seats assigned" />
+        <KpiCard label="Domains" value={`${verifiedDomains}/${totalDomains}`} delta={showMockVisuals ? '1 pending' : undefined} tone="negative" icon={<Globe2 size={17} />} footnote="Verified / total" />
+        <KpiCard label="Open alerts" value={String(openAlerts)} delta={criticalAlerts ? `${criticalAlerts} critical` : undefined} tone="negative" icon={<Bell size={17} />} footnote="Needs attention" />
+      </div>
+
+      <div className="dashboard-grid">
+        <ChartCard
+          className="span-8"
+          title="License utilization"
+          description="Assigned vs available seats across the portfolio"
+          action={<Badge tone="warning">{pct(totalAssigned, totalSeats)}% utilized</Badge>}
+        >
+          {showMockVisuals ? <LicenseTrendChart /> : historyLoading ? (
+            <div className="chart-empty">Loading portfolio history…</div>
+          ) : historyError ? (
+            <div className="chart-empty">{historyError}</div>
+          ) : portfolioHistory.length >= 2 ? (
+            <LicenseTrendChart data={portfolioHistory.map((point) => ({
+              month: point.date.slice(5),
+              assigned: point.licenseUsed,
+              available: Math.max(0, point.licenseTotal - point.licenseUsed),
+            }))} />
+          ) : (
+            <div className="chart-empty">No portfolio history yet. A daily snapshot is recorded after each tenant sync; at least two days are needed for a trend.</div>
+          )}
+        </ChartCard>
+
+        <Card className="span-4">
+          <CardHeader title="Alerts" description="Actionable issues by severity" action={<Badge tone="danger">{openAlerts} open</Badge>} />
+          <div className="alert-list">
+            {alertItems.length ? alertItems.slice(0, 5).map((alert) => (
+              <div className="alert-item" key={alert.id}>
+                <span className={`alert-dot ${alert.severity}`} />
+                <div className="alert-copy">
+                  <strong>{alert.title}</strong>
+                  <span>{alert.tenant} · {alert.time}</span>
+                  <small>{alert.detail}</small>
+                </div>
+                <ArrowRight size={14} className="alert-arrow" />
+              </div>
+            )) : <div className="inline-empty">No active alerts for the current tenants.</div>}
+          </div>
+          <Link to="/alerts" className="card-link">View all alerts <ArrowRight size={14} /></Link>
+        </Card>
+
+        <ChartCard className="span-4" title="User growth" description="Portfolio users over time" action={<Badge tone={portfolioHistory.length >= 2 ? 'success' : 'neutral'}>{portfolioHistory.length >= 2 ? 'Live history' : 'No history'}</Badge>}>
+          {showMockVisuals ? <UserGrowthChart /> : historyLoading ? (
+            <div className="chart-empty">Loading portfolio history…</div>
+          ) : historyError ? (
+            <div className="chart-empty">{historyError}</div>
+          ) : portfolioHistory.length >= 2 ? (
+            <UserGrowthChart data={portfolioHistory.map((point) => ({
+              month: point.date.slice(5),
+              active: point.users,
+              disabled: 0,
+            }))} />
+          ) : (
+            <div className="chart-empty">No user history yet. Daily snapshots are recorded after tenant sync.</div>
+          )}
+        </ChartCard>
+
+        <ChartCard className="span-4" title="OneDrive capacity" description="Active tenant storage report" action={<Badge tone="neutral">{showMockVisuals ? '68%' : 'Tenant report'}</Badge>}>
+          {showMockVisuals ? <OneDriveDonut /> : <div className="chart-empty">Open <Link to={`/tenants/${current.id}`} className="text-link">Tenant Detail → Usage</Link> for the OneDrive usage report.</div>}
+        </ChartCard>
+
+        <ChartCard className="span-4" title="Exchange activity" description="Active tenant mailbox report" action={<Badge tone={showMockVisuals ? 'info' : 'neutral'}>{showMockVisuals ? 'Live' : 'Tenant report'}</Badge>}>
+          {showMockVisuals ? <ExchangeChart /> : <div className="chart-empty">Open <Link to={`/tenants/${current.id}`} className="text-link">Tenant Detail → Usage</Link> for the mailbox usage report.</div>}
+        </ChartCard>
+
+        <Card className="span-8">
+          <CardHeader title="Recent activity" description="Audit events across all tenants" action={<Link to="/operations" className="text-link">View audit log</Link>} />
+          <div className="timeline">
+            {auditItems.length ? auditItems.slice(0, 6).map((event) => (
+              <div className="timeline-item" key={event.id}>
+                <span className={`timeline-dot ${event.result}`} />
+                <div className="timeline-main">
+                  <strong>{event.action}</strong>
+                  <span>{event.target}</span>
+                </div>
+                <div className="timeline-meta">
+                  <span>{event.actor}</span>
+                  <small>{event.tenant} · {event.time}</small>
+                </div>
+              </div>
+            )) : <div className="inline-empty">{auditLoading ? 'Loading audit events…' : 'No audit events yet. Tenant and user changes will appear here.'}</div>}
+          </div>
+        </Card>
+
+        <Card className="span-4">
+          <CardHeader title="Top risk tenants" description="Lowest health scores" action={<Link to="/tenants" className="text-link">All tenants</Link>} />
+          <div className="risk-list">
+            {riskTenants.length ? riskTenants.map((tenant) => (
+              <Link to={`/tenants/${tenant.id}`} className="risk-item" key={tenant.id}>
+                <Avatar initials={tenant.initials} color={tenant.color} size="sm" />
+                <div className="risk-copy">
+                  <strong>{tenant.name}</strong>
+                  <span>{tenant.tags.slice(0, 2).join(' · ')}</span>
+                </div>
+                <HealthRing score={tenant.health} size={36} />
+              </Link>
+            )) : <div className="inline-empty">No high-risk tenants. All health scores are above 85.</div>}
+          </div>
+          {riskTenants[0] ? (
+            <div className="insight-callout">
+              <Sparkles size={16} />
+              <div>
+                <strong>Recommended action</strong>
+                <p>{riskTenants[0].name}: {riskTenants[0].tags.join(' · ')}. Open the tenant to review health factors and next steps.</p>
+              </div>
+            </div>
+          ) : null}
+        </Card>
+      </div>
+
+      <div className="page-footnote">
+        <AlertTriangle size={14} />
+        Health scores combine admin availability, secret expiry, SPO status, license utilization, domain verification, and API health.
+      </div>
+    </>
+  )
+}
