@@ -40,15 +40,6 @@ docker compose -f deploy/docker-compose.yml up -d
 
 访问 `http://<host>:18081/app/`。空库首次访问使用 **First-time setup** 创建管理员；邀请链接为 `/app/refer?inviteCd=...`。
 
-更新、日志、停止：
-
-```bash
-docker compose -f deploy/docker-compose.yml pull
-docker compose -f deploy/docker-compose.yml up -d
-docker compose -f deploy/docker-compose.yml logs -f backend
-docker compose -f deploy/docker-compose.yml down
-```
-
 ### 配置
 
 直接修改 [`deploy/docker-compose.yml`](deploy/docker-compose.yml)，不需要额外的 `.env` 文件。
@@ -66,7 +57,7 @@ docker compose -f deploy/docker-compose.yml down
 | `environment.TLS_KEY_STORE_PASSWORD` | 空 | 开启 TLS 前必须设置强密码 |
 | `volumes` | `o365-real-data:/data` | 数据、证书和备份目录 |
 
-H2 数据库默认使用本地文件，不需要单独安装数据库。已有数据卷如使用了旧数据库密码，升级时请通过 `DB_PASSWORD` 环境变量保持一致；全新安装可留空。
+已有数据卷如使用了旧数据库密码，升级时请通过 `DB_PASSWORD` 环境变量保持一致；全新安装可留空。
 
 ### HTTPS
 
@@ -99,7 +90,6 @@ Demo 只读写本地快照数据，不调用 Microsoft Graph；不要用于生�
 ./scripts/build-jar.sh
 
 # 构建运行镜像并推送镜像仓库
-docker login
 IMAGE=your-registry/o365:2.0.0 ./scripts/build-image.sh
 ```
 

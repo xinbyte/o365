@@ -84,8 +84,6 @@ o365.example.com {
 }
 ```
 
-Caddy 会自动申请和续期证书，并自动发送 `X-Forwarded-*`。
-
 ### 关键点
 
 - 后端已配置：
@@ -104,7 +102,6 @@ docker compose -f deploy/docker-compose.yml up -d
 
 如果仍用 `http://` 访问，请不要打开该选项，否则浏览器不会回传会话 Cookie。
 - HSTS 建议在反代层配置；Spring Boot 在 `request.isSecure()` 时也会返回 HSTS。
-- 证书续期、HTTP→HTTPS 跳转、HSTS 都由反代负责。
 
 ---
 
@@ -254,7 +251,7 @@ Compose 默认已经启用：
 -Duser.timezone=${TZ}
 ```
 
-一般不需要设置 `-Xmx`。如果确实需要覆盖 JVM 参数，可在 Compose 的 `environment` 中手动添加 `JAVA_OPTS`，并保留合适的 `MaxRAMPercentage` 或自行设置 `-Xmx`。
+如需覆盖 JVM 参数，可在 Compose 的 `environment` 中添加 `JAVA_OPTS`。
 
 使用宿主机 bind mount 时，需要让 UID `10001` 可写数据目录：
 
