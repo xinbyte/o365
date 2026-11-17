@@ -789,7 +789,7 @@ public class ApiController {
     private List<String> settingsKeys() {
         List<String> keys = new ArrayList<String>();
         Collections.addAll(keys,
-                "GLOBAL_REG", "DEFAULT_PASSWORD", "FORCE_CHANGE_PASSWORD", "DEFAULT_ADMIN_ROLE_ID",
+                "GLOBAL_REG", "FORCE_CHANGE_PASSWORD", "DEFAULT_ADMIN_ROLE_ID",
                 "GEN_APP_RPT", "GEN_APP_RPT_CRON",
                 "WX_CALLBACK_IND", "WX_CALLBACK_TOKEN", "WX_CORPID", "WX_CORPSECRET", "WX_AGENTID", "WX_CALLBACK_AESKEY",
                 "CF_AUTH_EMAIL", "CF_AUTH_KEY",
@@ -799,7 +799,7 @@ public class ApiController {
     }
 
     private boolean settingsSensitive(String key) {
-        return "DEFAULT_PASSWORD".equals(key) || "WX_CALLBACK_TOKEN".equals(key) || "WX_CORPSECRET".equals(key)
+        return "WX_CALLBACK_TOKEN".equals(key) || "WX_CORPSECRET".equals(key)
                 || "WX_CALLBACK_AESKEY".equals(key) || "CF_AUTH_KEY".equals(key) || "CF_AUTH_EMAIL".equals(key);
     }
 

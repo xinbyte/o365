@@ -8,8 +8,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Spring Boot 2.4 does not expose SameSite in server.servlet.session.cookie,
- * so configure Tomcat's cookie processor directly.
+ * Set SameSite explicitly on Tomcat's cookie processor so session cookies
+ * are not sent on cross-site browser requests.
  */
 @Configuration
 public class TomcatSameSiteConfig {

@@ -1,6 +1,8 @@
 # Pull the published runtime image; do not build on the install host.
 services:
   backend:
+    # Release with an immutable tag (for example vanyouseea/o365:2.0.0) and keep
+    # this value in sync with the published image.
     image: vanyouseea/o365:latest
     environment:
       # Change to "true" when the public site is HTTPS behind a reverse proxy.
@@ -9,7 +11,8 @@ services:
       TLS_ENABLED: "false"
       TLS_MODE: "self-signed"
       TLS_KEY_STORE: "/data/tls/o365.p12"
-      TLS_KEY_STORE_PASSWORD: "CHANGE_ME"
+      # Required only when TLS_ENABLED=true. Set a strong value before enabling TLS.
+      TLS_KEY_STORE_PASSWORD: ""
       TLS_KEY_STORE_TYPE: "PKCS12"
       TLS_KEY_ALIAS: "o365"
       TLS_CN: "o365.local"

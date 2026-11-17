@@ -1,7 +1,16 @@
-data/
-target/
-src/main/resources/static/app/
+/data/
+/target/
+/src/main/resources/static/app/
 *.log
+
+.env
+.env.*
+!.env.example
+*.p12
+*.pfx
+*.jks
+*.key
+*.pem
 
 web/node_modules/
 web/dist/

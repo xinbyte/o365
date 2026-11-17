@@ -1,6 +1,8 @@
 # O365 Admin
 
-个人/内部使用的 Microsoft 365 多租户管理面板。Spring Boot + React，通过 Microsoft Graph 管理租户、用户、许可证、域名、应用、邀请和报表。
+自托管的 Microsoft 365 多租户管理面板。Spring Boot + React，通过 Microsoft Graph 管理租户、用户、许可证、域名、应用、邀请和报表。
+
+> 本项目与 Microsoft Corporation 没有隶属、赞助或背书关系。Microsoft、Microsoft 365 和 Office 365 是 Microsoft Corporation 的商标。
 
 ## 特性
 
@@ -12,6 +14,17 @@
 - 默认 H2 文件数据库；容器数据持久化在 `/data`
 - Demo 模式，无需真实租户即可体验 UI
 
+## 安全说明
+
+这是一个高权限管理面板，会持有 Microsoft 365 租户的应用程序凭据。**不要把它直接暴露到不受信任的公网。**
+
+- 默认只适合个人、内网或受控环境使用；生产环境应放在 HTTPS 反向代理后，并限制来源 IP。
+- 项目不实现 MFA、条件访问、用户风险策略或邀请邮件发送。
+- 租户 Client Secret、企业微信 Secret 和 Cloudflare Key 会保存在本地数据库中；请保护 `/data` 卷和备份。
+- 首次初始化只应在空库、受控网络中完成。创建第一个管理员后，确认 `GLOBAL_REG` 已变为 `N`。
+- 不要把真实租户密钥、企业微信凭据或 Cloudflare Token 写进 issue、日志、截图或提交。
+- 安全问题和部署限制见 [SECURITY.md](SECURITY.md)。
+
 ## Docker 安装
 
 安装端只拉取已发布的运行镜像，不编译源码：
@@ -21,7 +34,9 @@ docker compose -f deploy/docker-compose.yml pull
 docker compose -f deploy/docker-compose.yml up -d
 ```
 
-默认镜像为 `vanyouseea/o365:latest`。如使用自己的 Docker Hub，修改 [`deploy/docker-compose.yml`](deploy/docker-compose.yml) 中的 `image`。
+默认镜像为 `vanyouseea/o365:latest`。如使用自己的镜像仓库或版本 tag，修改 [`deploy/docker-compose.yml`](deploy/docker-compose.yml) 中的 `image`。
+
+> 发布镜像必须与源码版本一致。如果 `latest` 不是当前版本，请先按“构建”一节的命令在本地构建镜像，不要直接使用旧镜像。
 
 访问 `http://<host>:18081/app/`。空库首次访问使用 **First-time setup** 创建管理员；邀请链接为 `/app/refer?inviteCd=...`。
 
@@ -48,7 +63,10 @@ docker compose -f deploy/docker-compose.yml down
 | `environment.TZ` | `UTC` | 时区，如 `Asia/Shanghai` |
 | `environment.SESSION_COOKIE_SECURE` | `false` | 反向代理 HTTPS 时改为 `true` |
 | `environment.TLS_ENABLED` | `false` | 开启应用原生 TLS |
+| `environment.TLS_KEY_STORE_PASSWORD` | 空 | 开启 TLS 前必须设置强密码 |
 | `volumes` | `o365-real-data:/data` | 数据、证书和备份目录 |
+
+H2 数据库默认使用本地文件，不需要单独安装数据库。已有数据卷如使用了旧数据库密码，升级时请通过 `DB_PASSWORD` 环境变量保持一致；全新安装可留空。
 
 ### HTTPS
 
@@ -74,15 +92,15 @@ Demo 只读写本地快照数据，不调用 Microsoft Graph；不要用于生�
 
 ## 构建
 
-构建不是安装步骤，仅用于发布新版本。
+构建不是安装步骤，仅用于发布新版本。需要 JDK 17、Maven 3.9+ 和 Node.js 22。
 
 ```bash
 # 构建本地 jar（Node + Maven + JDK）
 ./scripts/build-jar.sh
 
-# 构建运行镜像并推送 Docker Hub
+# 构建运行镜像并推送镜像仓库
 docker login
-IMAGE=your-dockerhub-user/o365:latest ./scripts/build-image.sh
+IMAGE=your-registry/o365:2.0.0 ./scripts/build-image.sh
 ```
 
 `build-image.sh` 使用多阶段 Dockerfile：Node/Maven 只在构建阶段出现，最终镜像只保留 JRE 和 jar。
@@ -91,8 +109,8 @@ IMAGE=your-dockerhub-user/o365:latest ./scripts/build-image.sh
 
 依赖：
 
-- JDK 11
-- Maven 3.6+
+- JDK 17
+- Maven 3.9+
 - Node.js 22
 
 后端：
@@ -129,24 +147,28 @@ Vite 将 `/api` 代理到 `http://localhost:9527`。
 | `Directory.ReadWrite.All` | 目录、用户、域名 |
 | `RoleManagement.ReadWrite.Directory` | 管理员角色 |
 | `Domain.ReadWrite.All` | 域名操作 |
-| `Reports.Read.All` | Exchange/OneDrive 使用报告 |
+| `Reports.Read.All` | Exchange/OneDrive/SharePoint 使用报告 |
 | `Application.Read.All` | 应用与密钥信息 |
 | `Application.ReadWrite.All` | 密钥轮换/新增 |
 | `Sites.FullControl.All` | SharePoint/OneDrive 健康检查 |
 
-部分旧流程可能还需要 `User.ManageIdentities.All`。
+部分旧流程可能还需要 `User.ManageIdentities.All`。请使用专用应用和最小必要权限，并按需收紧。
 
 ## 限制
 
 - 不实现 MFA、条件访问、用户风险、邀请邮件发送和 Cloudflare DNS 写入。
-- 定位为个人/内部管理工具，不作为多租户 SaaS 对外开放。
+- 定位为自托管管理工具，不作为多租户 SaaS 对外开放。
+- 数据库结构使用 Hibernate `ddl-auto=update`；升级前请备份 `/data`。
+- 从 H2 1.4 数据文件升级到当前 H2 2.x 前，请先导出或备份；旧数据文件不保证可直接打开。
 
 ## 文档
 
 - [部署与 HTTPS](docs/https-deployment.md)
-- [功能状态与后端对接](docs/frontend-backend-status-2026-11.md)
-- [发布与回滚检查](docs/release-checklist-2026-11.md)
-- [微信登录回调配置](docs/配置微信响应.docx)
+- [企业微信回调配置](docs/wechat-callback.md)
+- [发布与回滚检查](docs/release-checklist.md)
+- [安全策略](SECURITY.md)
+- [参与开发](CONTRIBUTING.md)
+- [第三方声明](THIRD_PARTY_NOTICES.md)
 
 ## License
 

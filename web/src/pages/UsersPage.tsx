@@ -375,9 +375,6 @@ export default function UsersPage() {
               <option value="Privileged Role Administrator">Privileged Role Administrator</option>
               <option value="Privileged Authentication Administrator">Privileged Authentication Administrator</option>
             </select>
-            <select className="select" value={pageSize} onChange={(event) => updateParam('size', event.target.value)} aria-label="Rows per page">
-              {pageSizeOptions.map((size) => <option key={size} value={size}>{size} / page</option>)}
-            </select>
             <div className="column-menu-wrap">
               <button className="btn btn-secondary btn-sm" onClick={() => setColumnsOpen((value) => !value)}><Columns3 size={14} /> Columns</button>
               {columnsOpen ? (
@@ -493,13 +490,21 @@ export default function UsersPage() {
 
         <div className="table-footer">
           <span>{meta.total} users · page {currentPage} of {pageCount}</span>
-          <div className="pagination">
-            <button className="icon-btn icon-btn-sm" disabled={currentPage === 1} onClick={() => goToPage(currentPage - 1)} aria-label="Previous page"><ChevronLeft size={16} /></button>
-            {Array.from({ length: Math.min(5, pageCount) }, (_, index) => {
-              const pageNumber = index + 1
-              return <button key={pageNumber} className={classNames('page-btn', currentPage === pageNumber && 'page-btn-active')} onClick={() => goToPage(pageNumber)}>{pageNumber}</button>
-            })}
-            <button className="icon-btn icon-btn-sm" disabled={currentPage === pageCount} onClick={() => goToPage(currentPage + 1)} aria-label="Next page"><ChevronRight size={16} /></button>
+          <div className="table-footer-actions">
+            <label className="page-size">
+              <span>Rows</span>
+              <select className="select select-compact" value={pageSize} onChange={(event) => updateParam('size', event.target.value)} aria-label="Rows per page">
+                {pageSizeOptions.map((size) => <option key={size} value={size}>{size} / page</option>)}
+              </select>
+            </label>
+            <div className="pagination">
+              <button className="icon-btn icon-btn-sm" disabled={currentPage === 1} onClick={() => goToPage(currentPage - 1)} aria-label="Previous page"><ChevronLeft size={16} /></button>
+              {Array.from({ length: Math.min(5, pageCount) }, (_, index) => {
+                const pageNumber = index + 1
+                return <button key={pageNumber} className={classNames('page-btn', currentPage === pageNumber && 'page-btn-active')} onClick={() => goToPage(pageNumber)}>{pageNumber}</button>
+              })}
+              <button className="icon-btn icon-btn-sm" disabled={currentPage === pageCount} onClick={() => goToPage(currentPage + 1)} aria-label="Next page"><ChevronRight size={16} /></button>
+            </div>
           </div>
         </div>
       </Card>
@@ -555,7 +560,7 @@ export default function UsersPage() {
         licenseOptions={tenantLicenses.licenses.map((sku) => ({ id: sku.skuId ?? sku.id, name: sku.name }))}
         roleOptions={roleOptions}
         onClose={() => setCreateOpen(false)}
-        onCreate={async (user) => {
+        onCreate={async (user, password) => {
           let created = user
           if (IS_BACKEND) {
             try {
@@ -566,6 +571,7 @@ export default function UsersPage() {
                 licenses: (user.licenseIds ?? user.licenses).join(','),
                 role: user.role,
                 location: user.location,
+                password,
               })
               created = result.data
             } catch (err) {
@@ -998,10 +1004,11 @@ function CreateUserModal({
   licenseOptions: Array<{ id: string; name: string }>
   roleOptions: string[]
   onClose: () => void
-  onCreate: (user: User) => void | Promise<void>
+  onCreate: (user: User, password: string) => void | Promise<void>
 }) {
   const [name, setName] = useState('')
   const [prefix, setPrefix] = useState('')
+  const [password, setPassword] = useState('')
   const [license, setLicense] = useState(licenseOptions[0]?.id ?? 'None')
   const [role, setRole] = useState('—')
 
@@ -1011,7 +1018,7 @@ function CreateUserModal({
 
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    if (!name.trim() || !prefix.trim()) return
+    if (!name.trim() || !prefix.trim() || password.length < 8) return
     const id = `new-${Date.now()}`
     const selected = licenseOptions.find((option) => option.id === license)
     onCreate({
@@ -1028,9 +1035,10 @@ function CreateUserModal({
       created: new Date().toISOString().slice(0, 10),
       initials: name.trim().split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase(),
       color: '#0F6CBD',
-    })
+    }, password)
     setName('')
     setPrefix('')
+    setPassword('')
     setLicense(licenseOptions[0]?.id ?? 'None')
     setRole('—')
   }
@@ -1050,10 +1058,11 @@ function CreateUserModal({
       <form id="create-user-form" className="form-grid" onSubmit={submit}>
         <label className="field"><span>Display name</span><input value={name} onChange={(event) => setName(event.target.value)} placeholder="Alice Chen" required /></label>
         <label className="field"><span>Mail nickname</span><input value={prefix} onChange={(event) => setPrefix(event.target.value)} placeholder="alice.chen" required /></label>
+        <label className="field"><span>Initial password</span><input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="new-password" minLength={8} required /></label>
         <label className="field field-full"><span>Domain</span><input value={domain.replace('.onmicrosoft.com', '.com')} readOnly /></label>
         <label className="field"><span>License</span><select value={license} onChange={(event) => setLicense(event.target.value)}>{licenseOptions.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}<option value="None">None</option></select></label>
         <label className="field"><span>Initial role</span><select value={role} onChange={(event) => setRole(event.target.value)}><option value="—">No administrator role</option>{roleOptions.map((roleName) => <option key={roleName} value={roleName}>{roleName}</option>)}</select></label>
-        <p className="field-help field-full">The account uses the system default password from Settings. This UI does not display it; the user must change it at first sign-in when FORCE_CHANGE_PASSWORD is enabled.</p>
+        <p className="field-help field-full">Use a unique password of at least 8 characters. The user must change it at first sign-in when FORCE_CHANGE_PASSWORD is enabled.</p>
       </form>
     </Modal>
   )

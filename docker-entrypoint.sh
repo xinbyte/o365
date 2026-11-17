@@ -28,7 +28,10 @@ fi
 if [ "${TLS_ENABLED:-false}" = "true" ]; then
   TLS_MODE="${TLS_MODE:-self-signed}"
   TLS_KEY_STORE="${TLS_KEY_STORE:-/data/tls/o365.p12}"
-  TLS_KEY_STORE_PASSWORD="${TLS_KEY_STORE_PASSWORD:-CHANGE_ME}"
+  if [ -z "${TLS_KEY_STORE_PASSWORD:-}" ]; then
+    echo "TLS_ENABLED=true requires TLS_KEY_STORE_PASSWORD (set a strong value in compose)." >&2
+    exit 1
+  fi
   TLS_KEY_ALIAS="${TLS_KEY_ALIAS:-o365}"
   TLS_CN="${TLS_CN:-o365.local}"
   TLS_DAYS="${TLS_DAYS:-825}"

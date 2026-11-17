@@ -3,7 +3,11 @@ set -euo pipefail
 
 BASE_URL="${BASE_URL:-http://127.0.0.1:18081}"
 USERNAME="${SMOKE_USERNAME:-admin}"
-PASSWORD="${SMOKE_PASSWORD:-demo123}"
+PASSWORD="${SMOKE_PASSWORD:-}"
+if [ -z "$PASSWORD" ]; then
+  echo "Set SMOKE_PASSWORD for the target instance." >&2
+  exit 1
+fi
 COOKIE="$(mktemp)"
 trap 'rm -f "$COOKIE"' EXIT
 

@@ -1,0 +1,59 @@
+# Security Policy
+
+## Supported versions
+
+Security fixes are provided for the current `2.x` line. Older tags and the
+legacy EasyUI image are not supported.
+
+## Reporting a vulnerability
+
+Please do not open a public issue containing credentials, tenant IDs, user
+data, screenshots with secrets, or reproduction steps that expose a live
+tenant.
+
+Report privately to the maintainer listed in the repository profile, or use
+the repository's private security advisory feature. Include:
+
+- affected version or commit;
+- deployment mode (Demo, local, reverse proxy, native TLS);
+- a minimal description and impact;
+- whether any real tenant or secret was exposed.
+
+Do not test against tenants you do not own. Do not rotate or use credentials
+found in old commits or documentation.
+
+## Threat model
+
+O365 Admin is a high-privilege, self-hosted administration panel. It can:
+
+- create, modify, disable, and delete Microsoft 365 users;
+- assign licenses and administrator roles;
+- read and rotate application credentials;
+- read usage and audit reports for connected tenants.
+
+It is **not** designed as a public multi-tenant SaaS. There is no MFA,
+conditional access, user-risk evaluation, or per-tenant isolation boundary
+beyond the application's own authorization checks.
+
+## Deployment guidance
+
+- Put the app behind HTTPS and restrict access with a VPN, zero-trust proxy,
+  or IP allowlist.
+- Do not expose port `18081` directly to the internet.
+- Set `SESSION_COOKIE_SECURE=true` when HTTPS is terminated by a proxy.
+- Set a strong `TLS_KEY_STORE_PASSWORD` before enabling native TLS.
+- Complete first-time setup on an empty database in a controlled network.
+- Back up `/data` and protect it as sensitive data. Tenant client secrets,
+  Cloudflare keys, and WeChat secrets are stored in the local database.
+- Use a dedicated Microsoft Entra application with the least permissions
+  your workflows require. Do not reuse a personal or unrelated app.
+- Review audit logs and rotate tenant credentials on a schedule.
+
+## Secret handling
+
+If a secret has ever been committed, treat it as exposed even if the file was
+later deleted. Remove it from the current tree, rewrite repository history
+before public release, and rotate the credential outside this repository.
+The current release tree is kept free of live credentials and private keys.
+Older development history must not be published as-is; use a clean release
+branch or a fresh repository.

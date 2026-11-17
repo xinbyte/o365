@@ -26,9 +26,9 @@ import org.springframework.web.client.ResponseErrorHandler;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.client.HttpServerErrorException.BadGateway;
 
-import com.alibaba.fastjson.JSON;
-import com.alibaba.fastjson.JSONArray;
-import com.alibaba.fastjson.JSONObject;
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 
 import cn.hutool.core.util.URLUtil;
 import hqr.o365.dao.TaAppRptRepo;
@@ -322,7 +322,7 @@ public class ScanAppStatusService implements SchedulingConfigurer{
         	scan();
         }, triggerContext -> {
             CronTrigger trigger = new CronTrigger(cron);
-            return trigger.nextExecutionTime(triggerContext);
+            return trigger.nextExecution(triggerContext);
         });
     }
     public void setCron(String cron) {

@@ -51,6 +51,7 @@ test.describe('O365 Admin smoke', () => {
     const modal = page.locator('.modal')
     await modal.locator('input').nth(0).fill(name)
     await modal.locator('input').nth(1).fill(nickname)
+    await modal.getByLabel('Initial password').fill('E2E-Test-Pass-123!')
     await modal.getByRole('button', { name: 'Create user' }).click()
     await expect(page.getByText(name)).toBeVisible({ timeout: 15_000 })
 

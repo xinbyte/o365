@@ -26,9 +26,9 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
-import com.alibaba.fastjson.JSON;
-import com.alibaba.fastjson.JSONArray;
-import com.alibaba.fastjson.JSONObject;
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import hqr.o365.dao.TaMasterCdRepo;
@@ -236,6 +236,10 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         if (name.isEmpty() || upn.isEmpty()) throw new GraphException(400, "INVALID_USER", "name and upn are required");
         String mailNickname = upn.contains("@") ? upn.substring(0, upn.indexOf('@')) : upn;
         String password = string(body.get("password"));
+        if (password.length() < 8) {
+            throw new GraphException(400, "INVALID_PASSWORD",
+                    "password is required and must be at least 8 characters");
+        }
         boolean forceChange = "Y".equalsIgnoreCase(config("FORCE_CHANGE_PASSWORD", "Y"));
 
         Map<String, Object> passwordProfile = new LinkedHashMap<String, Object>();

@@ -128,7 +128,7 @@ server.servlet.session.cookie.secure=true
 
 ### 3.1 使用已有证书
 
-Spring Boot 2.4 建议使用 PKCS12。把 PEM 转成 PKCS12：
+Spring Boot 3 建议使用 PKCS12。把 PEM 转成 PKCS12：
 
 ```bash
 openssl pkcs12 -export \
@@ -149,7 +149,7 @@ docker run --rm \
   -e TLS_ENABLED=true \
   -e TLS_MODE=provided \
   -e TLS_KEY_STORE=/tls/o365.p12 \
-  -e TLS_KEY_STORE_PASSWORD='change-this' \
+  -e TLS_KEY_STORE_PASSWORD='set-a-strong-password' \
   -e TLS_KEY_ALIAS=o365 \
   o365:latest
 ```
@@ -171,7 +171,7 @@ docker run --rm \
   -e TLS_ENABLED=true \
   -e TLS_MODE=self-signed \
   -e TLS_CN=o365.local \
-  -e TLS_KEY_STORE_PASSWORD='change-this' \
+  -e TLS_KEY_STORE_PASSWORD='set-a-strong-password' \
   o365:latest
 ```
 
@@ -195,7 +195,7 @@ docker run --rm \
     environment:
       TLS_ENABLED: "true"
       TLS_MODE: "self-signed"
-      TLS_KEY_STORE_PASSWORD: "change-this"
+      TLS_KEY_STORE_PASSWORD: "set-a-strong-password"
 ```
 
 然后启动：
@@ -223,7 +223,7 @@ https://<host>:18443/app/
 | `environment.TLS_ENABLED` | `"false"` | 是否开启原生 TLS |
 | `environment.TLS_MODE` | `"self-signed"` | `self-signed` 或 `provided` |
 | `environment.TLS_KEY_STORE` | `/data/tls/o365.p12` | PKCS12 路径 |
-| `environment.TLS_KEY_STORE_PASSWORD` | `"CHANGE_ME"` | keystore 密码，生产必须修改 |
+| `environment.TLS_KEY_STORE_PASSWORD` | 空 | 开启 TLS 前必须设置为强密码，否则容器拒绝启动 |
 | `environment.TLS_KEY_STORE_TYPE` | `"PKCS12"` | keystore 类型 |
 | `environment.TLS_KEY_ALIAS` | `"o365"` | 证书别名 |
 | `environment.TLS_CN` | `"o365.local"` | 自签证书 CN |
@@ -316,7 +316,7 @@ docker inspect --format '{{.State.Health.Status}}' <container>
 
 - 生产环境公网只开放反代 `443`
 - 局域网测试可保留 `18081` 对所有网卡开放；测试结束后用防火墙限制来源
-- 生产环境必须修改 `TLS_KEY_STORE_PASSWORD`
+- 开启原生 TLS 时必须设置 `TLS_KEY_STORE_PASSWORD`，不能留空或使用示例值
 - 自签证书只用于内网/测试
 - 证书文件不要提交到 Git
 - 备份 `data/` 和 TLS keystore

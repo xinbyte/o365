@@ -11,7 +11,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
@@ -21,7 +21,7 @@ import hqr.o365.domain.TaOfficeInfo;
 @Service
 public class UpdateOfficeUser {
 	//need use new restTemplate to support the PATCH method
-	private RestTemplate restTemplate = new RestTemplate(new HttpComponentsClientHttpRequestFactory());
+	private RestTemplate restTemplate = new RestTemplate(new JdkClientHttpRequestFactory());
 	
 	@Autowired
 	private TaOfficeInfoRepo repo;

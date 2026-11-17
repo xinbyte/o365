@@ -1,19 +1,9 @@
 package hqr.o365.service;
 
 import java.io.IOException;
-import java.security.cert.CertificateException;
-import java.security.cert.X509Certificate;
 import java.util.Date;
 import java.util.Optional;
 
-import javax.net.ssl.SSLContext;
-
-import org.apache.http.HttpHost;
-import org.apache.http.conn.ssl.SSLConnectionSocketFactory;
-import org.apache.http.conn.ssl.TrustStrategy;
-import org.apache.http.impl.client.CloseableHttpClient;
-import org.apache.http.impl.client.HttpClients;
-import org.apache.http.ssl.SSLContextBuilder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
@@ -21,14 +11,13 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.ClientHttpResponse;
-import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.ResponseErrorHandler;
 import org.springframework.web.client.RestTemplate;
 
-import com.alibaba.fastjson.JSON;
-import com.alibaba.fastjson.JSONArray;
-import com.alibaba.fastjson.JSONObject;
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 
 import hqr.o365.dao.TaMasterCdRepo;
 import hqr.o365.domain.TaMasterCd;
@@ -58,53 +47,17 @@ public class CreateDnsRecordInCf {
 	private RestTemplate restTemplate;
 	
 	public void initlRestTemplate() {
-		try {
-			SSLContext sslContext = new SSLContextBuilder().loadTrustMaterial(null, new TrustStrategy() {
-				public boolean isTrusted(X509Certificate[] arg0, String arg1) throws CertificateException {
-					return true;
-				}
-			}).build();
-			
-			SSLConnectionSocketFactory csf = new SSLConnectionSocketFactory(sslContext);
-			CloseableHttpClient httpClient;
-			
-			Optional<TaMasterCd> opt = tmc.findById("HTTP_PROXY");
-			if(opt.isPresent()) {
-				TaMasterCd enti = opt.get();
-				if("".equals( enti.getCd() ) ) {
-					httpClient = HttpClients.custom().setSSLSocketFactory(csf).build();
-				}
-				else {
-					try {
-						String proxy[] = enti.getCd().split(":");
-						httpClient = HttpClients.custom().setSSLSocketFactory(csf).setProxy(new HttpHost(proxy[0], Integer.parseInt(proxy[1]))).build();
-					}
-					catch (Exception e) {
-						System.out.println("invalid proxy "+enti.getCd());
-						httpClient = HttpClients.custom().setSSLSocketFactory(csf).build();
-					}
-				}
+		Optional<TaMasterCd> opt = tmc.findById("HTTP_PROXY");
+		String proxy = opt.isPresent() && opt.get().getCd() != null ? opt.get().getCd() : "";
+		restTemplate = RestTemplateFactory.create(proxy);
+		restTemplate.setErrorHandler(new ResponseErrorHandler() {
+			@Override
+			public boolean hasError(ClientHttpResponse response) throws IOException {
+				return false;
 			}
-			else {
-				httpClient = HttpClients.custom().setSSLSocketFactory(csf).build();
-			}
-
-			HttpComponentsClientHttpRequestFactory requestFactory = new HttpComponentsClientHttpRequestFactory();
-
-			requestFactory.setHttpClient(httpClient);
-			restTemplate = new RestTemplate(requestFactory);
-			restTemplate.setErrorHandler(new ResponseErrorHandler() {
-				@Override
-				public boolean hasError(ClientHttpResponse response) throws IOException {
-					return false;
-				}
-				@Override
-				public void handleError(ClientHttpResponse response) throws IOException {}
-			});
-			
-		}catch (Exception e) {
-			e.printStackTrace();
-		}
+			@Override
+			public void handleError(ClientHttpResponse response) throws IOException {}
+		});
 	}
 	
 	public String create(String domain, String type, String ttl, String content, String cfAuthEmail, String cfAuthKey) {

@@ -9,8 +9,6 @@ import java.util.Optional;
 
 import javax.swing.text.StyledEditorKit.ForegroundAction;
 
-import org.apache.http.impl.client.DefaultRedirectHandler;
-import org.apache.http.impl.client.DefaultRedirectStrategy;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.annotation.CacheEvict;
@@ -27,9 +25,9 @@ import org.springframework.web.client.HttpClientErrorException.TooManyRequests;
 import org.springframework.web.client.HttpServerErrorException.BadGateway;
 import org.springframework.web.client.ResponseErrorHandler;
 
-import com.alibaba.fastjson.JSON;
-import com.alibaba.fastjson.JSONArray;
-import com.alibaba.fastjson.JSONObject;
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 
 import cn.hutool.core.util.URLUtil;
 import hqr.o365.dao.TaAppRptRepo;

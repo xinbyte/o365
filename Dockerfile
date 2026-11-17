@@ -15,7 +15,7 @@ RUN npm run build
 #
 # Backend build, with the React build copied into Spring Boot static resources.
 #
-FROM maven:3.6.0-jdk-11-slim AS build
+FROM maven:3.9-eclipse-temurin-17 AS build
 WORKDIR /build
 # Keep the dependency layer stable so source-only changes do not re-download
 # the whole Maven repository on every image build.
@@ -28,7 +28,13 @@ RUN mvn -B -DskipTests package
 #
 # Runtime-only image. Build tools stay in the builder stages.
 #
-FROM eclipse-temurin:11-jre-alpine
+FROM eclipse-temurin:17-jre-alpine
+
+ARG VERSION=2.0.0
+LABEL org.opencontainers.image.title="O365 Admin" \
+      org.opencontainers.image.description="Self-hosted Microsoft 365 administration panel" \
+      org.opencontainers.image.version="$VERSION" \
+      org.opencontainers.image.licenses="MIT"
 
 RUN apk add --no-cache ca-certificates openssl curl su-exec tzdata \
     && addgroup -S -g 10001 o365 \
