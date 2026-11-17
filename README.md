@@ -42,20 +42,20 @@ docker compose -f deploy/docker-compose.yml up -d
 
 ### 配置
 
-直接修改 [`deploy/docker-compose.yml`](deploy/docker-compose.yml)，不需要额外的 `.env` 文件。
+直接编辑 [`deploy/docker-compose.yml`](deploy/docker-compose.yml)，不需要额外的 `.env` 文件。
 
-常用项：
+安装时通常只需要关注：
 
 | 位置 | 默认值 | 说明 |
 |---|---|---|
-| `ports` | `"18081:9527"` | 宿主机端口；原生 TLS 改为 `"18443:8443"` |
-| `mem_limit` | `1g` | 容器内存上限 |
-| `cpus` | `2.0` | 容器 CPU 上限 |
-| `environment.TZ` | `UTC` | 时区，如 `Asia/Shanghai` |
-| `environment.SESSION_COOKIE_SECURE` | `false` | 反向代理 HTTPS 时改为 `true` |
-| `environment.TLS_ENABLED` | `false` | 开启应用原生 TLS |
+| `image` | `vanyouseea/o365:latest` | 发布时改为不可变版本 tag |
+| `ports` | `"18081:9527"` | 原生 TLS 使用 `"18443:8443"` |
+| `environment.SESSION_COOKIE_SECURE` | `"false"` | 反向代理 HTTPS 时设为 `"true"` |
+| `environment.TLS_ENABLED` | `"false"` | 开启应用原生 TLS |
 | `environment.TLS_KEY_STORE_PASSWORD` | 空 | 开启 TLS 前必须设置强密码 |
 | `volumes` | `o365-real-data:/data` | 数据、证书和备份目录 |
+
+资源限制、时区、日志轮转等运行参数见[部署与 HTTPS](docs/https-deployment.md#34-compose-配置)。
 
 已有数据卷如使用了旧数据库密码，升级时请通过 `DB_PASSWORD` 环境变量保持一致；全新安装可留空。
 
