@@ -16,6 +16,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 final class LicenseNameCatalog {
 
     private static final Map<String, String> NAMES = load();
+    private static final Map<String, String> ID_NAMES = idNames();
 
     private LicenseNameCatalog() {
     }
@@ -24,6 +25,24 @@ final class LicenseNameCatalog {
         if (partNumber == null || partNumber.isEmpty()) return fallback == null ? "" : fallback;
         String name = NAMES.get(partNumber);
         return name == null || name.isEmpty() ? (fallback == null ? partNumber : fallback) : name;
+    }
+
+    static String nameById(String skuId, String fallback) {
+        if (skuId == null || skuId.isEmpty()) return fallback == null ? "" : fallback;
+        String name = ID_NAMES.get(skuId.toLowerCase(java.util.Locale.ROOT));
+        return name == null || name.isEmpty() ? (fallback == null ? skuId : fallback) : name;
+    }
+
+    static String codeById(String skuId, String fallback) {
+        if (skuId == null || skuId.isEmpty()) return fallback == null ? "" : fallback;
+        if ("8fc2205d-4e51-4401-97f0-5c89ef1aafbb".equalsIgnoreCase(skuId)) return "E3";
+        return fallback == null ? skuId : fallback;
+    }
+
+    private static Map<String, String> idNames() {
+        Map<String, String> names = new LinkedHashMap<String, String>();
+        names.put("8fc2205d-4e51-4401-97f0-5c89ef1aafbb", "Office 365 E3 for students");
+        return Collections.unmodifiableMap(names);
     }
 
     static String code(String partNumber) {

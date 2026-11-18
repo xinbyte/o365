@@ -69,11 +69,11 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         }
         private String name(String skuId) {
             String value = names.get(skuId);
-            return value == null ? skuId : value;
+            return value == null ? LicenseNameCatalog.nameById(skuId, skuId) : value;
         }
         private String code(String skuId) {
             String value = codes.get(skuId);
-            return value == null ? skuId : value;
+            return value == null ? LicenseNameCatalog.codeById(skuId, skuId) : value;
         }
     }
 
@@ -411,14 +411,19 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         for (JsonNode sku : response.path("value")) {
             String skuId = sku.path("skuId").asText();
             String partNumber = sku.path("skuPartNumber").asText();
-            String name = LicenseNameCatalog.name(partNumber, configuredDecode(skuId, partNumber));
+            String configuredName = configuredDecode(skuId, "");
+            String fallbackName = configuredName.isEmpty()
+                    ? LicenseNameCatalog.nameById(skuId, partNumber)
+                    : configuredName;
+            String name = LicenseNameCatalog.name(partNumber, fallbackName);
             int total = sku.path("prepaidUnits").path("enabled").asInt(0);
             int assigned = sku.path("consumedUnits").asInt(0);
             Map<String, Object> dto = new LinkedHashMap<String, Object>();
             dto.put("id", skuId);
             dto.put("skuId", skuId);
             dto.put("name", name);
-            dto.put("code", configuredDecode(skuId, LicenseNameCatalog.code(partNumber)));
+            dto.put("code", configuredDecode(skuId,
+                    LicenseNameCatalog.codeById(skuId, LicenseNameCatalog.code(partNumber))));
             dto.put("skuPartNumber", partNumber);
             dto.put("status", sku.path("capabilityStatus").asText());
             dto.put("total", total);
@@ -1167,8 +1172,13 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
             for (JsonNode sku : response.path("value")) {
                 String skuId = sku.path("skuId").asText();
                 String partNumber = sku.path("skuPartNumber").asText();
-                catalog.names.put(skuId, LicenseNameCatalog.name(partNumber, configuredDecode(skuId, partNumber)));
-                catalog.codes.put(skuId, configuredDecode(skuId, LicenseNameCatalog.code(partNumber)));
+                String configuredName = configuredDecode(skuId, "");
+                String fallbackName = configuredName.isEmpty()
+                        ? LicenseNameCatalog.nameById(skuId, partNumber)
+                        : configuredName;
+                catalog.names.put(skuId, LicenseNameCatalog.name(partNumber, fallbackName));
+                catalog.codes.put(skuId, configuredDecode(skuId,
+                        LicenseNameCatalog.codeById(skuId, LicenseNameCatalog.code(partNumber))));
             }
         } catch (GraphException ignored) {
             // fall back to raw SKU IDs
