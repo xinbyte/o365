@@ -34,7 +34,7 @@ docker compose -f deploy/docker-compose.yml pull
 docker compose -f deploy/docker-compose.yml up -d
 ```
 
-默认镜像为 `vanyouseea/o365:latest`。如使用自己的镜像仓库或版本 tag，修改 [`deploy/docker-compose.yml`](deploy/docker-compose.yml) 中的 `image`。
+默认镜像为 `xinb/o365:latest`。如使用自己的镜像仓库或版本 tag，修改 [`deploy/docker-compose.yml`](deploy/docker-compose.yml) 中的 `image`。
 
 > 发布镜像必须与源码版本一致。如果 `latest` 不是当前版本，请先按“构建”一节的命令在本地构建镜像，不要直接使用旧镜像。
 
@@ -48,7 +48,7 @@ docker compose -f deploy/docker-compose.yml up -d
 
 | 位置 | 默认值 | 说明 |
 |---|---|---|
-| `image` | `vanyouseea/o365:latest` | 发布时改为不可变版本 tag |
+| `image` | `xinb/o365:latest` | 发布时改为不可变版本 tag |
 | `ports` | `"18081:9527"` | 原生 TLS 使用 `"18443:8443"` |
 | `environment.SESSION_COOKIE_SECURE` | `"false"` | 反向代理 HTTPS 时设为 `"true"` |
 | `environment.TLS_ENABLED` | `"false"` | 开启应用原生 TLS |
@@ -90,7 +90,7 @@ Demo 只读写本地快照数据，不调用 Microsoft Graph；不要用于生�
 ./scripts/build-jar.sh
 
 # 构建运行镜像并推送镜像仓库
-IMAGE=your-registry/o365:2.0.0 ./scripts/build-image.sh
+IMAGE=xinb/o365:2.0.0 ./scripts/build-image.sh
 ```
 
 `build-image.sh` 使用多阶段 Dockerfile：Node/Maven 只在构建阶段出现，最终镜像只保留 JRE 和 jar。

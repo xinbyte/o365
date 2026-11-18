@@ -1,9 +1,9 @@
 # Pull the published runtime image; do not build on the install host.
 services:
   backend:
-    # Release with an immutable tag (for example vanyouseea/o365:2.0.0) and keep
+    # Release with an immutable tag (for example xinb/o365:2.0.0) and keep
     # this value in sync with the published image.
-    image: vanyouseea/o365:latest
+    image: xinb/o365:latest
     environment:
       # Change to "true" when the public site is HTTPS behind a reverse proxy.
       SESSION_COOKIE_SECURE: "false"

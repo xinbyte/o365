@@ -16,7 +16,7 @@ npm audit --omit=dev
 
 cd ..
 mvn -B verify
-docker build -t o365:2.0.0 .
+docker build -t xinb/o365:2.0.0 .
 docker compose -f deploy/docker-compose.yml config
 ```
 

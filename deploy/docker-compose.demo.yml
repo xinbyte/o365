@@ -3,7 +3,7 @@ name: o365-demo
 # Single-container demo: Spring Boot serves /api/v1 and the React UI at /app/.
 services:
   backend:
-    image: vanyouseea/o365:latest
+    image: xinb/o365:latest
     environment:
       SPRING_PROFILES_ACTIVE: demo
       DEMO_MODE_ENABLED: "true"

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-IMAGE="${IMAGE:-vanyouseea/o365:2.0.0}"
+IMAGE="${IMAGE:-xinb/o365:2.0.0}"
 PUSH="${PUSH:-true}"
 
 cd "$ROOT"
