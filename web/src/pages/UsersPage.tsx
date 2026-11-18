@@ -1,5 +1,5 @@
 import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import {
   ChevronLeft,
   ChevronRight,
@@ -57,8 +57,7 @@ function formatLastSignIn(value: string) {
 
 export default function UsersPage() {
   const { tenantId } = useParams()
-  const navigate = useNavigate()
-  const { tenants, current, setCurrentId, activateTenant } = useTenant()
+  const { tenants, current, setCurrentId } = useTenant()
   const { user, canWrite } = useAuth()
   const isDemo = user?.mode === 'demo'
   const { push } = useToast()
@@ -286,18 +285,6 @@ export default function UsersPage() {
     }
   }
 
-  const changeTenant = async (id: string) => {
-    try {
-      await activateTenant(id)
-      setSelected(new Set())
-      const next = new URLSearchParams(searchParams)
-      next.delete('page')
-      navigate(`/t/${id}/users${next.toString() ? `?${next.toString()}` : ''}`)
-    } catch (err) {
-      push({ title: 'Tenant switch failed', detail: err instanceof Error ? err.message : 'The backend rejected the activation.', tone: 'danger' })
-    }
-  }
-
   const clearFilters = () => {
     setSearchParams(new URLSearchParams(), { replace: true })
     setSelected(new Set())
@@ -338,17 +325,6 @@ export default function UsersPage() {
       />
 
       {tenantLicenses.error ? <div className="inline-empty">{tenantLicenses.error}</div> : null}
-      <div className="tenant-context-bar">
-        <div className="tenant-context-left">
-          <Avatar initials={tenant.initials} color={tenant.color} size="sm" />
-          <strong>{tenant.name}</strong>
-          <span>{tenant.domain}</span>
-          <Badge tone={tenant.healthTone === 'healthy' ? 'success' : tenant.healthTone === 'warning' ? 'warning' : 'danger'} dot>{tenant.health}/100</Badge>
-        </div>
-        <select className="select select-compact" value={tenant.id} onChange={(event) => void changeTenant(event.target.value)} aria-label="Tenant">
-          {tenants.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select>
-      </div>
 
       <Card>
         <div className="table-toolbar users-toolbar">

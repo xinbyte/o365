@@ -30,14 +30,16 @@ test.describe('O365 Admin smoke', () => {
     await expect(page.locator('.kpi-grid')).toBeVisible()
   })
 
-  test('switch tenant from the topbar', async ({ page }) => {
+  test('switch tenant from the topbar keeps the current page', async ({ page }) => {
     await login(page)
+    await page.goto('/app/t/1/users?status=Enabled&lang=en')
     await page.locator('.tenant-trigger').click()
     const options = page.locator('.tenant-option')
     await expect(options).toHaveCount(5)
     await options.nth(1).click()
-    await expect(page).toHaveURL(/\/app\/t\/\d+\/users/)
-    await expect(page.locator('.tenant-context-bar')).toContainText('Fabrikam')
+    await expect(page).toHaveURL(/\/app\/t\/\d+\/users\?status=Enabled&lang=en/)
+    await expect(page.getByText('Fabrikam · Identity')).toBeVisible()
+    await expect(page.locator('.tenant-context-bar')).toHaveCount(0)
   })
 
   test('create, disable, and delete a user', async ({ page }) => {

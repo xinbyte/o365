@@ -80,6 +80,7 @@ function TenantSwitcher() {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const navigate = useNavigate()
+  const location = useLocation()
 
   const filtered = tenants.filter((tenant) =>
     `${tenant.name} ${tenant.domain}`.toLowerCase().includes(query.toLowerCase()),
@@ -111,7 +112,13 @@ function TenantSwitcher() {
                   try {
                     await activateTenant(tenant.id)
                     setOpen(false)
-                    navigate(`/t/${tenant.id}/users`)
+                    const match = location.pathname.match(/^\/(?:t|tenants)\/([^/]+)(\/.*)?$/)
+                    if (!match) return
+                    const params = new URLSearchParams(location.search)
+                    params.delete('page')
+                    const search = params.toString()
+                    const next = `${location.pathname.startsWith('/tenants/') ? '/tenants/' : '/t/'}${tenant.id}${match[2] ?? ''}`
+                    navigate(`${next}${search ? `?${search}` : ''}${location.hash}`)
                   } catch (err) {
                     push({ title: 'Tenant switch failed', detail: err instanceof Error ? err.message : 'The backend rejected the activation.', tone: 'danger' })
                   }

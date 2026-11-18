@@ -1798,38 +1798,6 @@ input[type="checkbox"] {
 }
 
 /* ---------- Tenant context / hero ---------- */
-.tenant-context-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 9px 12px;
-  margin-bottom: 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-}
-
-.tenant-context-left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.tenant-context-left strong {
-  font-size: 12.5px;
-}
-
-.tenant-context-left > span:not(.avatar) {
-  color: var(--text-3);
-  font-size: 11px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 .tenant-hero {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) auto auto;
