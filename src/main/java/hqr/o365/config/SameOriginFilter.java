@@ -40,8 +40,19 @@ public class SameOriginFilter extends OncePerRequestFilter {
                 reject(response);
                 return;
             }
+        } else if (!isBootstrapRequest(request.getRequestURI())) {
+            // Browser mutations must carry Origin or Referer. Cookie
+            // SameSite=Lax is the first layer; this is the second.
+            reject(response);
+            return;
         }
         filterChain.doFilter(request, response);
+    }
+
+    private boolean isBootstrapRequest(String uri) {
+        return "/api/v1/auth/login".equals(uri)
+                || "/api/v1/auth/setup".equals(uri)
+                || "/api/v1/invitations/register".equals(uri);
     }
 
     private boolean isSafeMethod(String method) {

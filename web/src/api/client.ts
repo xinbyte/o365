@@ -1,4 +1,4 @@
-export const IS_BACKEND = import.meta.env.VITE_USE_MOCK === 'false'
+export const IS_BACKEND = import.meta.env.VITE_USE_MOCK !== 'true'
 export const API_BASE = import.meta.env.VITE_API_BASE || '/api/v1'
 
 export class ApiError extends Error {
@@ -12,6 +12,7 @@ export class ApiError extends Error {
 }
 
 export const STEP_UP_EVENT = 'o365:step-up-required'
+export const AUTH_EXPIRED_EVENT = 'o365:auth-expired'
 
 export function requestStepUp() {
   window.dispatchEvent(new CustomEvent(STEP_UP_EVENT))
@@ -33,6 +34,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     const code = body?.error?.code
     if (response.status === 403 && code === 'STEP_UP_REQUIRED') {
       window.dispatchEvent(new CustomEvent(STEP_UP_EVENT))
+    }
+    if (response.status === 401) {
+      window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT))
     }
     throw new ApiError(response.status, body?.error?.message ?? response.statusText, code)
   }

@@ -32,12 +32,14 @@ docker compose -f deploy/docker-compose.yml pull
 docker compose -f deploy/docker-compose.yml up -d
 ```
 
-默认访问：
+默认通过外部 Nginx 访问：
 
 ```text
-http://<host>:18081/app/
-http://<host>:18081/          # 302 → /app/
+https://<host>/app/
+https://<host>/               # 302 → /app/
 ```
+
+直接访问 `http://<host>:18081/` 仅用于本地调试；此时需要把 `SESSION_COOKIE_SECURE` 改为 `"false"`。
 
 空库首次访问 `/app/` 时使用 **First-time setup** 创建管理员。邀请链接使用 `/app/refer?inviteCd=...`。
 
@@ -94,7 +96,7 @@ server.forward-headers-strategy=framework
 
 这样 `request.isSecure()`、重定向和 HSTS 会按原始 HTTPS 请求处理。
 - Session Cookie 通过 Tomcat CookieProcessor 设置 `SameSite=Lax`。
-- Session Cookie 的 `Secure` 标记由应用显式控制，默认关闭以兼容本地 HTTP。公网 HTTPS 部署请把 `deploy/docker-compose.yml` 中的 `SESSION_COOKIE_SECURE` 改为 `"true"`，然后执行：
+- Session Cookie 的 `Secure` 标记由应用显式控制。默认通过外部 Nginx HTTPS 部署时 `SESSION_COOKIE_SECURE` 为 `"true"`；只有直接使用本地 HTTP 调试时才改为 `"false"`。修改后执行：
 
 ```bash
 docker compose -f deploy/docker-compose.yml up -d
@@ -216,7 +218,7 @@ https://<host>:18443/app/
 | `ports` | `"18081:9527"` | 宿主机/容器端口；原生 TLS 用 `"18443:8443"` |
 | `mem_limit` | `1g` | 容器内存上限 |
 | `cpus` | `2.0` | 容器 CPU 上限 |
-| `environment.SESSION_COOKIE_SECURE` | `"false"` | 反代 HTTPS 时改为 `"true"` |
+| `environment.SESSION_COOKIE_SECURE` | `"true"` | 外部 Nginx HTTPS 默认值；本地 HTTP 调试时改为 `"false"` |
 | `environment.TLS_ENABLED` | `"false"` | 是否开启原生 TLS |
 | `environment.TLS_MODE` | `"self-signed"` | `self-signed` 或 `provided` |
 | `environment.TLS_KEY_STORE` | `/data/tls/o365.p12` | PKCS12 路径 |

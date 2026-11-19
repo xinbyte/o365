@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { AlertCircle, Loader2, LogIn } from 'lucide-react'
-import { ApiError, apiGet, apiPost, IS_BACKEND } from '../api/client'
+import { ApiError, AUTH_EXPIRED_EVENT, apiGet, apiPost, IS_BACKEND } from '../api/client'
 
 interface AuthUser {
   username: string
@@ -38,6 +38,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => { active = false }
   }, [])
 
+  useEffect(() => {
+    if (!IS_BACKEND) return
+    const handler = () => setUser(null)
+    window.addEventListener(AUTH_EXPIRED_EVENT, handler)
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, handler)
+  }, [])
+
   const role = user?.role ?? (IS_BACKEND ? 'VIEWER' : 'ADMIN')
   const capabilities = user?.capabilities ?? (!IS_BACKEND ? ['*'] : [])
   const value = useMemo<AuthContextValue>(() => ({
@@ -54,7 +61,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(result.data)
     },
     logout: async () => {
-      try { await apiPost('/auth/logout') } finally { setUser(null) }
+      await apiPost('/auth/logout')
+      setUser(null)
     },
   }), [user, loading, role, capabilities])
 

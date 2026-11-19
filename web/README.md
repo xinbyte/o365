@@ -9,12 +9,12 @@ npm ci
 npm run dev
 ```
 
-默认使用 mock 数据，打开 `http://localhost:5173/app/`。
+前端默认连接本地 Spring Boot，打开 `http://localhost:5173/app/`。
 
-连接本地 Spring Boot：
+只使用 mock 数据：
 
 ```bash
-VITE_USE_MOCK=false npm run dev
+VITE_USE_MOCK=true npm run dev
 ```
 
 Vite 会把 `/api` 代理到 `http://localhost:9527`。

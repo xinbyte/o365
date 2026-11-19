@@ -100,7 +100,7 @@ public class ApiAuthController {
                                                      HttpServletResponse response) {
         String username = body.get("username");
         String password = body.get("password");
-        if (username == null || password == null) {
+        if (username == null || username.trim().isEmpty() || password == null || password.isEmpty()) {
             return ResponseEntity.badRequest().body(error("INVALID_REQUEST", "username and password are required"));
         }
         String ip = clientIp(request);

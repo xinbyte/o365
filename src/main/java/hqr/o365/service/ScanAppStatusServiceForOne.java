@@ -183,7 +183,6 @@ public class ScanAppStatusServiceForOne {
 						//404 -> SPO=0
 						if(response5.getStatusCodeValue()==200) {
 							JSONObject jo = JSON.parseObject(response5.getBody());
-							System.out.println(jo);
 							JSONArray ja = jo.getJSONArray("value");
 							
 							if(ja.size()>0) {

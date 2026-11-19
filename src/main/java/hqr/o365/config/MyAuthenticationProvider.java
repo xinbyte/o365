@@ -46,6 +46,9 @@ public class MyAuthenticationProvider implements AuthenticationProvider {
     public Authentication authenticate(Authentication authentication) throws AuthenticationException {
         String userName = authentication.getName();
         String password = (String) authentication.getCredentials();
+        if (userName == null || userName.trim().isEmpty() || password == null || password.isEmpty()) {
+            throw new BadCredentialsException("用户名或密码不能为空");
+        }
         String remoteIP = "UnKnown";
         try {
             WebAuthenticationDetails webDtls = (WebAuthenticationDetails)authentication.getDetails();
@@ -61,9 +64,12 @@ public class MyAuthenticationProvider implements AuthenticationProvider {
             throw new DisabledException("账户已禁用");
         }
         String storedPassword = userInfo.getPassword();
-        boolean flag = storedPassword != null && storedPassword.startsWith("$2")
+        if (storedPassword == null || storedPassword.isEmpty()) {
+            throw new BadCredentialsException("密码不正确");
+        }
+        boolean flag = storedPassword.startsWith("$2")
                 ? passwordEncoder.matches(password, storedPassword)
-                : passwordEncoder.matches(password, passwordEncoder.encode(storedPassword == null ? "" : storedPassword));
+                : passwordEncoder.matches(password, passwordEncoder.encode(storedPassword));
         if (!flag) {
             throw new BadCredentialsException("密码不正确");
         }

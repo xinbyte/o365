@@ -224,6 +224,7 @@ export default function AppShell() {
   const { jobs } = useJobs()
   const runningJobs = jobs.filter((job) => job.status === 'RUNNING' || job.status === 'QUEUED').length
   const { user, logout, role, canWrite } = useAuth()
+  const { push } = useToast()
   const location = useLocation()
   const navigate = useNavigate()
   const [collapsed, setCollapsed] = useState(false)
@@ -316,7 +317,18 @@ export default function AppShell() {
               <small>{source === 'backend' ? `${user?.mode === 'demo' ? 'Demo' : 'Backend'} · ${role}` : 'Mock session'}</small>
             </span>
             {source === 'backend' ? (
-              <button className="icon-btn icon-btn-sm" onClick={() => void logout()} title="Sign out" aria-label="Sign out">
+              <button
+                className="icon-btn icon-btn-sm"
+                onClick={() => {
+                  void logout().catch((err) => push({
+                    title: 'Sign out failed',
+                    detail: err instanceof Error ? err.message : 'The server did not confirm sign out.',
+                    tone: 'danger',
+                  }))
+                }}
+                title="Sign out"
+                aria-label="Sign out"
+              >
                 <LogOut size={14} />
               </button>
             ) : <ChevronDown size={14} />}
