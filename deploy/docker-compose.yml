@@ -5,9 +5,9 @@ services:
     # this value in sync with the published image.
     image: xinb/o365:latest
     environment:
-      # The default deployment terminates TLS at the external reverse proxy.
-      # Set this to "false" only for direct local HTTP debugging.
-      SESSION_COOKIE_SECURE: "true"
+      # Default false keeps direct HTTP usable. Set to "true" for the public
+      # HTTPS reverse-proxy deployment.
+      SESSION_COOKIE_SECURE: "false"
       # Optional native TLS. For TLS, also change ports to "18443:8443".
       TLS_ENABLED: "false"
       TLS_MODE: "self-signed"

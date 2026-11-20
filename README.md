@@ -38,9 +38,9 @@ docker compose -f deploy/docker-compose.yml up -d
 
 > 发布镜像必须与源码版本一致。如果 `latest` 不是当前版本，请先按“构建”一节的命令在本地构建镜像，不要直接使用旧镜像。
 
-默认通过外部 Nginx 终止 TLS，访问 `https://<host>/app/`。空库首次访问使用 **First-time setup** 创建管理员；邀请链接为 `/app/refer?inviteCd=...`。
+默认直接访问 `http://<host>:18081/app/`。空库首次访问使用 **First-time setup** 创建管理员；邀请链接为 `/app/refer?inviteCd=...`。
 
-如果仅用于本地 HTTP 调试，把 `SESSION_COOKIE_SECURE` 改为 `"false"` 后访问 `http://<host>:18081/app/`。
+通过外部 Nginx 提供 HTTPS 时，把 `SESSION_COOKIE_SECURE` 改为 `"true"`。
 
 ### 配置
 
@@ -52,7 +52,7 @@ docker compose -f deploy/docker-compose.yml up -d
 |---|---|---|
 | `image` | `xinb/o365:latest` | 发布时改为不可变版本 tag |
 | `ports` | `"18081:9527"` | 原生 TLS 使用 `"18443:8443"` |
-| `environment.SESSION_COOKIE_SECURE` | `"true"` | 外部 Nginx HTTPS；仅本地 HTTP 调试时设为 `"false"` |
+| `environment.SESSION_COOKIE_SECURE` | `"false"` | 外部 Nginx HTTPS 时设为 `"true"` |
 | `environment.TLS_ENABLED` | `"false"` | 开启应用原生 TLS |
 | `environment.TLS_KEY_STORE_PASSWORD` | 空 | 开启 TLS 前必须设置强密码 |
 | `volumes` | `o365-real-data:/data` | 数据、证书和备份目录 |
@@ -63,7 +63,7 @@ docker compose -f deploy/docker-compose.yml up -d
 
 ### HTTPS
 
-默认由外部 Nginx/Caddy 终止 TLS；Compose 已设置 `SESSION_COOKIE_SECURE=true`。反向代理需要发送 `X-Forwarded-Proto: https`，并在代理层配置 HTTP→HTTPS 跳转和 HSTS。
+通过外部 Nginx/Caddy 终止 TLS 时，把 Compose 中的 `SESSION_COOKIE_SECURE` 设为 `"true"`。反向代理需要发送 `X-Forwarded-Proto: https`，并在代理层配置 HTTP→HTTPS 跳转和 HSTS。
 
 反向代理、原生 TLS 和证书配置见 [`docs/https-deployment.md`](docs/https-deployment.md)。
 
