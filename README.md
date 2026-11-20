@@ -25,52 +25,34 @@
 - 不要把真实租户密钥、企业微信凭据或 Cloudflare Token 写进 issue、日志、截图或提交。
 - 安全问题和部署限制见 [SECURITY.md](SECURITY.md)。
 
-## Docker 安装
+## 快速开始
 
-安装端只拉取已发布的运行镜像，不编译源码：
+只需要 Docker 和 Docker Compose：
 
 ```bash
-docker compose -f deploy/docker-compose.yml pull
 docker compose -f deploy/docker-compose.yml up -d
 ```
 
-默认镜像为 `xinb/o365:latest`。如使用自己的镜像仓库或版本 tag，修改 [`deploy/docker-compose.yml`](deploy/docker-compose.yml) 中的 `image`。
+打开 `http://<host>:18081/app/`，空库首次访问会进入 **First-time setup**，创建管理员即可使用。
 
-> 发布镜像必须与源码版本一致。如果 `latest` 不是当前版本，请先按“构建”一节的命令在本地构建镜像，不要直接使用旧镜像。
+- 默认使用 `xinb/o365:latest`
+- 数据保存在 Docker 卷 `o365-real-data`
+- 不需要单独安装数据库、Node 或 Maven
+- 重建容器不会删除数据；不要执行 `docker compose down -v`
 
-默认直接访问 `http://<host>:18081/app/`。空库首次访问使用 **First-time setup** 创建管理员；邀请链接为 `/app/refer?inviteCd=...`。
+常用配置直接编辑 [`deploy/docker-compose.yml`](deploy/docker-compose.yml)，通常只需要改：
 
-通过外部 Nginx 提供 HTTPS 时，把 `SESSION_COOKIE_SECURE` 改为 `"true"`。
-
-### 配置
-
-直接编辑 [`deploy/docker-compose.yml`](deploy/docker-compose.yml)，不需要额外的 `.env` 文件。
-
-安装时通常只需要关注：
-
-| 位置 | 默认值 | 说明 |
+| 配置 | 默认值 | 说明 |
 |---|---|---|
-| `image` | `xinb/o365:latest` | 发布时改为不可变版本 tag |
-| `ports` | `"18081:9527"` | 原生 TLS 使用 `"18443:8443"` |
-| `environment.SESSION_COOKIE_SECURE` | `"false"` | 外部 Nginx HTTPS 时设为 `"true"` |
-| `environment.TLS_ENABLED` | `"false"` | 开启应用原生 TLS |
-| `environment.TLS_KEY_STORE_PASSWORD` | 空 | 开启 TLS 前必须设置强密码 |
-| `volumes` | `o365-real-data:/data` | 数据、证书和备份目录 |
+| `image` | `xinb/o365:latest` | 使用自己的镜像或版本 tag 时修改 |
+| `ports` | `"18081:9527"` | 修改对外端口 |
+| `SESSION_COOKIE_SECURE` | `"false"` | 外部 Nginx HTTPS 时改为 `"true"` |
 
-资源限制、时区、日志轮转等运行参数见[部署与 HTTPS](docs/https-deployment.md#34-compose-配置)。
-
-已有数据卷如使用了旧数据库密码，升级时请通过 `DB_PASSWORD` 环境变量保持一致；全新安装可留空。
-
-### HTTPS
-
-通过外部 Nginx/Caddy 终止 TLS 时，把 Compose 中的 `SESSION_COOKIE_SECURE` 设为 `"true"`。反向代理需要发送 `X-Forwarded-Proto: https`，并在代理层配置 HTTP→HTTPS 跳转和 HSTS。
-
-反向代理、原生 TLS 和证书配置见 [`docs/https-deployment.md`](docs/https-deployment.md)。
+HTTPS、反向代理、原生 TLS、数据备份和运行参数见[部署与 HTTPS](docs/https-deployment.md)。
 
 ## Demo
 
 ```bash
-docker compose -f deploy/docker-compose.demo.yml pull
 docker compose -f deploy/docker-compose.demo.yml up -d
 ```
 
