@@ -1,3 +1,14 @@
+/* ---------- Icon language ---------- */
+.lucide,
+.glyph {
+  stroke-width: 1.75;
+}
+
+.glyph {
+  display: block;
+  flex-shrink: 0;
+}
+
 /* ---------- Shell ---------- */
 .app {
   --sidebar-width: 264px;

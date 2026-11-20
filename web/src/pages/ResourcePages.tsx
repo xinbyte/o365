@@ -1,15 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  AppWindow,
   ArrowRight,
   CheckCircle2,
   Cloud,
   Copy,
   Download,
-  Globe2,
   KeyRound,
-  Mail,
   Plus,
   RotateCw,
   Search,
@@ -17,8 +14,8 @@ import {
   SlidersHorizontal,
   Sparkles,
   Trash2,
-  Users,
 } from 'lucide-react'
+import { ApplicationGlyph, DomainGlyph, InvitationGlyph, LicenseGlyph, UsersGlyph } from '../components/icons'
 import { apiDelete, apiPatch, apiPost, IS_BACKEND } from '../api/client'
 import { pct } from '../lib/format'
 import { useTenant } from '../lib/tenant'
@@ -164,8 +161,8 @@ export function LicensingPage() {
       />
       {licensesError ? <div className="inline-empty">{licensesError}</div> : null}
       <div className="kpi-grid kpi-grid-4">
-        <KpiCard label="Total seats" value={total.toLocaleString()} delta={scopedSkuIds.length ? `${includedLicenses.length} of ${licenses.length} SKUs` : 'All licenses'} tone="neutral" icon={<KeyRound size={17} />} />
-        <KpiCard label="Assigned" value={assigned.toLocaleString()} delta={`${pct(assigned, total)}% utilized`} tone="positive" icon={<Users size={17} />} />
+        <KpiCard label="Total seats" value={total.toLocaleString()} delta={scopedSkuIds.length ? `${includedLicenses.length} of ${licenses.length} SKUs` : 'All licenses'} tone="neutral" icon={<LicenseGlyph size={17} />} />
+        <KpiCard label="Assigned" value={assigned.toLocaleString()} delta={`${pct(assigned, total)}% utilized`} tone="positive" icon={<UsersGlyph size={17} />} />
         <KpiCard label="Available" value={available.toLocaleString()} delta={total ? `${pct(available, total)}% headroom` : 'No seats'} tone="warning" icon={<Sparkles size={17} />} />
         <KpiCard label="Expiring soon" value="Unknown" delta="Not available from Graph" tone="neutral" icon={<ShieldAlert size={17} />} />
       </div>
@@ -367,7 +364,7 @@ export function DomainsPage() {
             <tbody>
               {domains.map((domain) => (
                 <tr key={domain.id}>
-                  <td><div className="entity-cell"><span className="icon-tile"><Globe2 size={15} /></span><div><strong>{domain.domain}</strong><span>{domain.type} domain</span></div></div></td>
+                  <td><div className="entity-cell"><span className="icon-tile"><DomainGlyph size={15} /></span><div><strong>{domain.domain}</strong><span>{domain.type} domain</span></div></div></td>
                   <td>{domain.tenant}</td>
                   <td><Badge tone={domain.status === 'Verified' ? 'success' : domain.status === 'Unverified' ? 'danger' : domain.status === 'Deleting' ? 'info' : 'warning'} dot>{domain.status}</Badge></td>
                   <td>{domain.type}</td>
@@ -615,7 +612,7 @@ export function ApplicationsPage() {
             <Card className="app-card app-card-lg" key={app.appId}>
               <div className="app-card-head">
                 <div className="entity-cell">
-                  <span className="icon-tile"><AppWindow size={16} /></span>
+                  <span className="icon-tile"><ApplicationGlyph size={16} /></span>
                   <div><strong>{app.name}</strong><span className="mono">{app.appId.slice(0, 13)}…</span></div>
                 </div>
                 <div className="chip-row">
@@ -835,7 +832,7 @@ export function InvitationsPage() {
             <tbody>
               {invitations.map((invite) => (
                 <tr key={invite.id}>
-                  <td><div className="entity-cell"><span className="icon-tile"><Mail size={15} /></span><strong className="mono">{invite.code}</strong></div></td>
+                  <td><div className="entity-cell"><span className="icon-tile"><InvitationGlyph size={15} /></span><strong className="mono">{invite.code}</strong></div></td>
                   <td>{invite.licenses || '—'}</td>
                   <td><Badge tone={invite.status === 'Active' ? 'info' : invite.status === 'Used' ? 'success' : invite.status === 'Error' ? 'danger' : 'neutral'} dot>{invite.status}</Badge></td>
                   <td>{invite.validUntil ? new Date(invite.validUntil).toLocaleDateString() : 'No expiry'}</td>

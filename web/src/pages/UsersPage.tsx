@@ -13,9 +13,9 @@ import {
   Trash2,
   UserCog,
   UserX,
-  Users as UsersIcon,
   X,
 } from 'lucide-react'
+import { UsersGlyph } from '../components/icons'
 import type { User, UserStatus } from '../types'
 import { apiPatch, apiPost, IS_BACKEND } from '../api/client'
 import { useTenant } from '../lib/tenant'
@@ -457,7 +457,7 @@ export default function UsersPage() {
         {!loadingUsers && usersError ? <div className="inline-empty">{usersError}</div> : null}
         {!loadingUsers && !usersError && !meta.total ? (
           <EmptyState
-            icon={<UsersIcon size={22} />}
+            icon={<UsersGlyph size={22} />}
             title="No users match these filters"
             description="Try a different search term or clear the status, license, and role filters."
             action={<button className="btn btn-secondary btn-sm" onClick={clearFilters}>Clear filters</button>}

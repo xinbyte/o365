@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Plus, Trash2, UserCog } from 'lucide-react'
+import { Plus, Trash2 } from 'lucide-react'
+import { UsersGlyph } from './icons'
 import type { PlatformUser } from '../types'
 import { usePlatformUsers } from '../lib/data'
 import { useAuth } from '../lib/auth'
@@ -93,7 +94,7 @@ export default function PlatformUsersCard() {
                 const isSelf = item.username === user?.username
                 return (
                   <tr key={item.seqNo}>
-                    <td><div className="entity-cell"><span className="icon-tile"><UserCog size={15} /></span><div><strong>{item.username}</strong><span>{isSelf ? 'This session' : 'Platform account'}</span></div></div></td>
+                    <td><div className="entity-cell"><span className="icon-tile"><UsersGlyph size={15} /></span><div><strong>{item.username}</strong><span>{isSelf ? 'This session' : 'Platform account'}</span></div></div></td>
                     <td>
                       <select className="select select-compact" value={item.role} disabled={busy || isSelf} onChange={(event) => void changeRole(item, event.target.value as PlatformUser['role'])}>
                         {roles.map((value) => <option key={value} value={value}>{value}</option>)}

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { AlertCircle, Loader2, LogIn } from 'lucide-react'
 import { ApiError, AUTH_EXPIRED_EVENT, apiGet, apiPost, IS_BACKEND } from '../api/client'
+import { BrandGlyph } from '../components/icons'
 
 interface AuthUser {
   username: string
@@ -137,7 +138,7 @@ function LoginScreen() {
     <div className="login-page">
       <div className="login-card">
         <div className="login-brand">
-          <span className="brand-mark">O</span>
+          <span className="brand-mark"><BrandGlyph size={20} /></span>
           <div>
             <strong>O365 Admin</strong>
             <span>Tenant operations</span>

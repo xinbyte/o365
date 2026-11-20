@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { AlertCircle, CheckCircle2, Loader2, Mail } from 'lucide-react'
+import { BrandGlyph } from '../components/icons'
 import { ApiError, apiGet, apiPost } from '../api/client'
 
 interface InviteStatus {
@@ -66,7 +67,7 @@ export default function InviteRedeemPage() {
     <div className="login-page">
       <div className="login-card">
         <div className="login-brand">
-          <span className="brand-mark">O</span>
+          <span className="brand-mark"><BrandGlyph size={20} /></span>
           <div>
             <strong>O365 Admin</strong>
             <span>Invitation</span>

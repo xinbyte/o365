@@ -1,18 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import {
-  AlertTriangle,
-  ArrowRight,
-  Bell,
-  Building2,
-  Globe2,
-  KeyRound,
-  Plus,
-  RefreshCw,
-  ShieldCheck,
-  Sparkles,
-  Users,
-} from 'lucide-react'
+import { ArrowRight, Plus, RefreshCw, Sparkles } from 'lucide-react'
+import { AlertGlyph, DomainGlyph, LicenseGlyph, ShieldGlyph, TenantGlyph, UsersGlyph } from '../components/icons'
 import { bytes, nf, pct } from '../lib/format'
 import { useAuditEvents, useData, usePortfolioHistory, usePortfolioUsage } from '../lib/data'
 import { useAuth } from '../lib/auth'
@@ -88,7 +77,7 @@ export default function DashboardPage() {
 
       {!dataError && tenants.length === 0 ? (
         <div className="onboarding-banner">
-          <Building2 size={20} />
+          <TenantGlyph size={20} />
           <div>
             <strong>No tenants connected yet</strong>
             <p>Add your first Microsoft 365 tenant, validate its app credentials, and sync health metrics to unlock the dashboard.</p>
@@ -98,12 +87,12 @@ export default function DashboardPage() {
       ) : null}
 
       <div className="kpi-grid">
-        <KpiCard label="Tenants" value={String(tenants.length)} delta={showMockVisuals ? '+1 this month' : undefined} tone="positive" icon={<Building2 size={17} />} footnote={`${activeTenants} active`} />
-        <KpiCard label="Users" value={nf.format(totalUsers)} delta={showMockVisuals ? '+3.2% MoM' : undefined} tone="positive" icon={<Users size={17} />} footnote="Portfolio" />
-        <KpiCard label="Administrators" value={String(totalAdmins)} delta={showMockVisuals ? '-2 disabled' : undefined} tone="negative" icon={<ShieldCheck size={17} />} footnote="Privileged" />
-        <KpiCard label="License utilization" value={`${pct(totalAssigned, totalSeats)}%`} delta={showMockVisuals ? '+4pp MoM' : undefined} tone="warning" icon={<KeyRound size={17} />} footnote="Seats assigned" />
-        <KpiCard label="Domains" value={`${verifiedDomains}/${totalDomains}`} delta={showMockVisuals ? '1 pending' : undefined} tone="negative" icon={<Globe2 size={17} />} footnote="Verified / total" />
-        <KpiCard label="Open alerts" value={String(openAlerts)} delta={criticalAlerts ? `${criticalAlerts} critical` : undefined} tone="negative" icon={<Bell size={17} />} footnote="Needs attention" />
+        <KpiCard label="Tenants" value={String(tenants.length)} delta={showMockVisuals ? '+1 this month' : undefined} tone="positive" icon={<TenantGlyph size={17} />} footnote={`${activeTenants} active`} />
+        <KpiCard label="Users" value={nf.format(totalUsers)} delta={showMockVisuals ? '+3.2% MoM' : undefined} tone="positive" icon={<UsersGlyph size={17} />} footnote="Portfolio" />
+        <KpiCard label="Administrators" value={String(totalAdmins)} delta={showMockVisuals ? '-2 disabled' : undefined} tone="negative" icon={<ShieldGlyph size={17} />} footnote="Privileged" />
+        <KpiCard label="License utilization" value={`${pct(totalAssigned, totalSeats)}%`} delta={showMockVisuals ? '+4pp MoM' : undefined} tone="warning" icon={<LicenseGlyph size={17} />} footnote="Seats assigned" />
+        <KpiCard label="Domains" value={`${verifiedDomains}/${totalDomains}`} delta={showMockVisuals ? '1 pending' : undefined} tone="negative" icon={<DomainGlyph size={17} />} footnote="Verified / total" />
+        <KpiCard label="Open alerts" value={String(openAlerts)} delta={criticalAlerts ? `${criticalAlerts} critical` : undefined} tone="negative" icon={<AlertGlyph size={17} />} footnote="Needs attention" />
       </div>
 
       <div className="dashboard-grid">
@@ -242,7 +231,7 @@ export default function DashboardPage() {
       </div>
 
       <div className="page-footnote">
-        <AlertTriangle size={14} />
+        <AlertGlyph size={14} />
         Health scores combine admin availability, secret expiry, SPO status, license utilization, domain verification, and API health.
       </div>
     </>

@@ -2,19 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   Activity,
-  AlertTriangle,
-  AppWindow,
-  BarChart3,
   Bell,
   Building2,
   ChevronDown,
   ChevronsUpDown,
   Command,
   FileText,
-  Globe2,
-  KeyRound,
-  LayoutDashboard,
-  Mail,
   Languages,
   LogOut,
   Menu,
@@ -22,13 +15,25 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Search,
-  Settings,
   ShieldCheck,
   Sun,
-  Users,
-  Workflow,
   X,
 } from 'lucide-react'
+import {
+  AlertGlyph,
+  ApplicationGlyph,
+  AuditGlyph,
+  BrandGlyph,
+  DomainGlyph,
+  InvitationGlyph,
+  LicenseGlyph,
+  PortfolioGlyph,
+  ReportGlyph,
+  SettingsGlyph,
+  ShieldGlyph,
+  TenantGlyph,
+  UsersGlyph,
+} from './icons'
 import { useTheme } from '../lib/theme'
 import { useTenant } from '../lib/tenant'
 import { useLanguage } from '../lib/i18n'
@@ -41,36 +46,36 @@ import { Avatar, Badge, HealthRing } from './ui'
 const navGroups = [
   {
     label: 'Overview',
-    items: [{ label: 'Portfolio', icon: LayoutDashboard, path: '/' }],
+    items: [{ label: 'Portfolio', icon: PortfolioGlyph, path: '/' }],
   },
   {
     label: 'Manage',
     items: [
-      { label: 'Tenants', icon: Building2, path: '/tenants' },
-      { label: 'Users', icon: Users, path: '/t/:tenantId/users' },
-      { label: 'Administrators', icon: ShieldCheck, path: '/t/:tenantId/users?role=Global%20Administrator' },
-      { label: 'Invitations', icon: Mail, path: '/t/:tenantId/invitations' },
+      { label: 'Tenants', icon: TenantGlyph, path: '/tenants' },
+      { label: 'Users', icon: UsersGlyph, path: '/t/:tenantId/users' },
+      { label: 'Administrators', icon: ShieldGlyph, path: '/t/:tenantId/users?role=Global%20Administrator' },
+      { label: 'Invitations', icon: InvitationGlyph, path: '/t/:tenantId/invitations' },
     ],
   },
   {
     label: 'Resources',
     items: [
-      { label: 'Licensing', icon: KeyRound, path: '/t/:tenantId/licenses' },
-      { label: 'Domains', icon: Globe2, path: '/t/:tenantId/domains' },
-      { label: 'Applications', icon: AppWindow, path: '/t/:tenantId/apps' },
+      { label: 'Licensing', icon: LicenseGlyph, path: '/t/:tenantId/licenses' },
+      { label: 'Domains', icon: DomainGlyph, path: '/t/:tenantId/domains' },
+      { label: 'Applications', icon: ApplicationGlyph, path: '/t/:tenantId/apps' },
     ],
   },
   {
     label: 'Insights',
     items: [
-      { label: 'Alerts', icon: AlertTriangle, path: '/alerts' },
-      { label: 'Reports', icon: BarChart3, path: '/reports' },
-      { label: 'Operations', icon: Workflow, path: '/operations' },
+      { label: 'Alerts', icon: AlertGlyph, path: '/alerts' },
+      { label: 'Reports', icon: ReportGlyph, path: '/reports' },
+      { label: 'Operations', icon: AuditGlyph, path: '/operations' },
     ],
   },
   {
     label: 'Settings',
-    items: [{ label: 'Settings', icon: Settings, path: '/settings' }],
+    items: [{ label: 'Settings', icon: SettingsGlyph, path: '/settings' }],
   },
 ]
 
@@ -268,7 +273,7 @@ export default function AppShell() {
     <div className={classNames('app', collapsed && 'app-collapsed')}>
       <aside className={classNames('sidebar', mobileOpen && 'sidebar-mobile-open')}>
         <div className="sidebar-brand">
-          <div className="brand-mark">O</div>
+          <div className="brand-mark"><BrandGlyph size={20} /></div>
           <div className="brand-copy">
             <strong>O365 Admin</strong>
             <span>Tenant operations</span>

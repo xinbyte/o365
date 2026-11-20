@@ -27,6 +27,13 @@ VITE_USE_MOCK=false VITE_API_BASE=/api/v1 npm run build
 
 完整 jar 使用根目录的 `scripts/build-jar.sh`；运行镜像使用 `scripts/build-image.sh` 构建并推送。两者都不是安装步骤。
 
+## Icons
+
+- Domain icons live in `src/components/icons.tsx` and share a 24px grid, 1.75px stroke, round joins and `currentColor`.
+- Use `14–17px` inside buttons/rows, `20–22px` in KPI/empty states, and `32px` only for the brand mark.
+- Generic actions use Lucide; avoid mixing another icon family into navigation or KPI cards.
+- Keep one metaphor per object: tenant, users, license, domain, application, invitation, audit, graph, report, settings.
+
 ## E2E
 
 ```bash
