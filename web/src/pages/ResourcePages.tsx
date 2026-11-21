@@ -27,7 +27,7 @@ import { ChartCard, SkuBarChart } from '../components/charts'
 
 export function LicensingPage() {
   const { current } = useTenant()
-  const { user, canWrite } = useAuth()
+  const { canWrite } = useAuth()
   const { refresh: refreshTenants } = useData()
   const { licenses, error: licensesError, refresh: refreshLicenses } = useTenantLicenses(current.id)
   const [assignOpen, setAssignOpen] = useState(false)
@@ -95,12 +95,10 @@ export function LicensingPage() {
     setBusy(true)
     try {
       await apiPatch(`/tenants/${current.id}/license-scope`, { licenseUsageSkuIds: normalized })
-      if (user?.mode !== 'demo') {
-        try {
-          await apiPost(`/tenants/${current.id}/sync`)
-        } catch (err) {
-          push({ title: 'Scope saved', detail: 'Usage scope was saved, but the metric refresh failed. Try Sync again.', tone: 'info' })
-        }
+      try {
+        await apiPost(`/tenants/${current.id}/sync`)
+      } catch (err) {
+        push({ title: 'Scope saved', detail: 'Usage scope was saved, but the metric refresh failed. Try Sync again.', tone: 'info' })
       }
       await refreshLicenses()
       await refreshTenants()

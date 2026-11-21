@@ -8,7 +8,6 @@ interface AuthUser {
   authorities?: Array<{ authority: string }>
   role?: 'ADMIN' | 'OPERATOR' | 'VIEWER'
   capabilities?: string[]
-  mode?: 'demo' | 'real'
 }
 
 interface AuthContextValue {
@@ -26,7 +25,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(IS_BACKEND ? null : { username: 'demo' })
+  const [user, setUser] = useState<AuthUser | null>(IS_BACKEND ? null : { username: 'mock' })
   const [loading, setLoading] = useState(IS_BACKEND)
 
   useEffect(() => {

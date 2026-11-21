@@ -9,8 +9,6 @@ import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.env.Environment;
-import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,7 +34,6 @@ public class TenantAdminService {
     @Autowired private GraphTokenService tokenService;
     @Autowired private GraphClient graph;
     @Autowired private SwitchConfig switchConfig;
-    @Autowired private Environment environment;
     @Autowired private TenantDirectoryService directory;
 
     public Map<String, Object> validateCredentials(String tenantId, String appId, String secretId) {
@@ -109,7 +106,7 @@ public class TenantAdminService {
         boolean credentialsChanged = !oldTenantId.equals(tenant.getTenantId())
                 || !oldAppId.equals(tenant.getAppId())
                 || !oldSecret.equals(tenant.getSecretId());
-        if (credentialsChanged && !demoMode()) validate(tenant);
+        if (credentialsChanged) validate(tenant);
 
         String domain = string(body.get("domain"));
         if (!domain.isEmpty()) tenant.setUserId(adminEmail(body, domain));
@@ -158,15 +155,6 @@ public class TenantAdminService {
     }
 
     private Map<String, Object> validate(TaOfficeInfo tenant) {
-        if (demoMode()) {
-            Map<String, Object> demo = new LinkedHashMap<String, Object>();
-            demo.put("tenantId", tenant.getTenantId());
-            demo.put("displayName", tenant.getRemarks() == null ? "Demo tenant" : tenant.getRemarks());
-            demo.put("primaryDomain", tenant.getUserId() != null && tenant.getUserId().contains("@")
-                    ? tenant.getUserId().substring(tenant.getUserId().indexOf('@') + 1) : "example.com");
-            demo.put("organizationId", tenant.getTenantId());
-            return demo;
-        }
         tokenService.getToken(tenant);
         Map<String, String> query = new LinkedHashMap<String, String>();
         query.put("$select", "id,displayName,verifiedDomains");
@@ -203,10 +191,6 @@ public class TenantAdminService {
         String adminEmail = string(body.get("adminEmail"));
         if (!adminEmail.isEmpty()) return adminEmail;
         return domain.isEmpty() ? "" : "admin@" + domain;
-    }
-
-    private boolean demoMode() {
-        return environment.acceptsProfiles(Profiles.of("demo"));
     }
 
     private String string(Object value) {

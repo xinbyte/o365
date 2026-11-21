@@ -16,11 +16,10 @@ export default function DashboardPage() {
   const [historyDays, setHistoryDays] = useState(30)
   const { history: portfolioHistory, loading: historyLoading, error: historyError } = usePortfolioHistory(historyDays)
   const { events: auditItems, loading: auditLoading } = useAuditEvents({ size: 6 })
-  const { user, canWrite } = useAuth()
+  const { canWrite } = useAuth()
   const { current } = useTenant()
   const [refreshing, setRefreshing] = useState(false)
-  const isDemo = user?.mode === 'demo'
-  const showMockVisuals = source === 'mock' || isDemo
+  const showMockVisuals = source === 'mock'
   const portfolioUsage = usePortfolioUsage(!showMockVisuals)
   // Intentionally aggregate /tenants here: the dashboard needs per-tenant tags
   // for alert drill-down. /overview remains a lightweight portfolio endpoint.
@@ -61,7 +60,7 @@ export default function DashboardPage() {
         description="Tenant health, license capacity, and recent activity across your Microsoft 365 portfolio."
         actions={
           <>
-            <Badge tone={source === 'mock' ? 'neutral' : isDemo ? 'warning' : 'success'} dot>{source === 'mock' ? 'Demo data' : isDemo ? 'Demo API' : 'Backend API'}</Badge>
+            <Badge tone={source === 'mock' ? 'neutral' : 'success'} dot>{source === 'mock' ? 'Mock data' : 'Backend API'}</Badge>
             <select className="select select-compact" value={historyDays} onChange={(event) => setHistoryDays(Number(event.target.value))} aria-label="History range">
               <option value={7}>Last 7 days</option>
               <option value={30}>Last 30 days</option>

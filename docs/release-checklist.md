@@ -26,7 +26,6 @@ docker compose -f deploy/docker-compose.yml config
 - `docker build` 能从干净上下文完成。
 - `mvn verify` 通过。
 - `npm audit --omit=dev` 没有 high/critical 生产依赖漏洞。
-- Playwright smoke 通过。
 
 ## 2. 源码与凭据检查
 

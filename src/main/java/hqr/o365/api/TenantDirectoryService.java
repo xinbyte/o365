@@ -3,8 +3,8 @@ package hqr.o365.api;
 import java.util.Map;
 
 /**
- * Per-tenant directory operations. The demo profile uses cached snapshots;
- * the default profile calls Microsoft Graph with the tenant's own credentials.
+ * Per-tenant directory operations backed by Microsoft Graph and the tenant's
+ * own application credentials.
  */
 public interface TenantDirectoryService {
     Map<String, Object> users(int seqNo, int page, int size, String q, String status, String role, String license);

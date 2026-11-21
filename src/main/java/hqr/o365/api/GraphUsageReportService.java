@@ -11,8 +11,6 @@ import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.env.Environment;
-import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Service;
 
 import hqr.o365.dao.TaOfficeInfoRepo;
@@ -30,19 +28,11 @@ public class GraphUsageReportService {
 
     @Autowired private TaOfficeInfoRepo tenantRepo;
     @Autowired private GraphClient graph;
-    @Autowired private Environment environment;
 
     public Map<String, Object> summary(int seqNo) {
-        tenant(seqNo);
+        TaOfficeInfo tenant = tenant(seqNo);
         Map<String, Object> data = new LinkedHashMap<String, Object>();
         data.put("scope", "tenant");
-        if (demoMode()) {
-            data.put("mailbox", unavailable("mailbox", "Usage reports are disabled in demo mode"));
-            data.put("oneDrive", unavailable("oneDrive", "Usage reports are disabled in demo mode"));
-            data.put("sharePoint", unavailable("sharePoint", "Usage reports are disabled in demo mode"));
-            return Collections.singletonMap("data", data);
-        }
-        TaOfficeInfo tenant = tenant(seqNo);
         data.put("mailbox", safely(() -> mailbox(tenant)));
         data.put("oneDrive", safely(() -> oneDrive(tenant)));
         data.put("sharePoint", safely(() -> sharePoint(tenant)));
@@ -126,7 +116,6 @@ public class GraphUsageReportService {
 
     public String csv(int seqNo, String type) {
         TaOfficeInfo tenant = tenant(seqNo);
-        if (demoMode()) throw new GraphException(501, "DEMO_MODE", "Usage reports are disabled in demo mode");
         if ("mailbox".equalsIgnoreCase(type)) {
             return sanitizeCsv(graph.getText(tenant, "/reports/getMailboxUsageDetail(period='D7')", null));
         }
@@ -312,10 +301,6 @@ public class GraphUsageReportService {
         data.put("type", type);
         data.put("error", message);
         return data;
-    }
-
-    private boolean demoMode() {
-        return environment.acceptsProfiles(Profiles.of("demo"));
     }
 
     private Map<String, Object> safely(ReportSupplier supplier) {

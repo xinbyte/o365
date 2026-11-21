@@ -55,7 +55,7 @@ export default function TenantOverviewPage() {
   const syncTenant = async () => {
     if (!tenant) return
     if (!IS_BACKEND) {
-      push({ title: 'Demo mode', detail: 'Switch to the backend build to run a live Graph sync.', tone: 'info' })
+      push({ title: 'Mock mode', detail: 'Switch to the backend build to run a live Graph sync.', tone: 'info' })
       return
     }
     setSyncing(true)

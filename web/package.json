@@ -7,9 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc -b",
-    "test:e2e": "playwright test",
-    "test:e2e:report": "playwright show-report"
+    "typecheck": "tsc -b"
   },
   "dependencies": {
     "clsx": "^2.1.1",
@@ -20,7 +18,6 @@
     "recharts": "^2.13.3"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.7.0",

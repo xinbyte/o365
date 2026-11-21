@@ -12,7 +12,6 @@
 - 域名、应用凭据、邀请码、报表、审计、通知、Job Center
 - 会话登录、RBAC（ADMIN/OPERATOR/VIEWER）、Step-up、限流、Origin/Referer 校验、CSP
 - 默认 H2 文件数据库；容器数据持久化在 `/data`
-- Demo 模式，无需真实租户即可体验 UI
 
 ## 安全说明
 
@@ -49,21 +48,6 @@ docker compose -f deploy/docker-compose.yml up -d
 | `SESSION_COOKIE_SECURE` | `"false"` | 外部 Nginx HTTPS 时改为 `"true"` |
 
 HTTPS、反向代理、原生 TLS、数据备份和运行参数见[部署与 HTTPS](docs/https-deployment.md)。
-
-## Demo
-
-```bash
-docker compose -f deploy/docker-compose.demo.yml up -d
-```
-
-访问 `http://<host>:18082/app/`。
-
-```text
-用户名：admin
-密码：demo123
-```
-
-Demo 只读写本地快照数据，不调用 Microsoft Graph；不要用于生产。
 
 ## 构建
 

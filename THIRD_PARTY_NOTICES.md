@@ -20,8 +20,8 @@ advice; review the upstream licenses before redistributing a modified build.
 - React Router — MIT License.
 - Recharts — MIT License.
 - Lucide — ISC License.
-- Vite, TypeScript, Playwright and related build tooling — their respective
-  upstream licenses (MIT, Apache 2.0, and others).
+- Vite, TypeScript and related build tooling — their respective upstream
+  licenses (MIT, Apache 2.0, and others).
 
 ## WeChat message encryption sample code
 

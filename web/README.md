@@ -34,14 +34,4 @@ VITE_USE_MOCK=false VITE_API_BASE=/api/v1 npm run build
 - Generic actions use Lucide; avoid mixing another icon family into navigation or KPI cards.
 - Keep one metaphor per object: tenant, users, license, domain, application, invitation, audit, graph, report, settings.
 
-## E2E
-
-```bash
-# 启动 Demo 栈、运行 Playwright、结束后清理
-./scripts/e2e-demo.sh
-
-# 或对已有实例运行
-E2E_BASE_URL=http://127.0.0.1:18082 npx playwright test
-```
-
 完整的部署和运行说明见根目录 [README](../README.md)。

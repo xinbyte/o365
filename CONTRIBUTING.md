@@ -20,12 +20,6 @@ docker build -t o365:local .
 docker compose -f deploy/docker-compose.yml config
 ```
 
-Playwright smoke tests use the demo stack:
-
-```bash
-./scripts/e2e-demo.sh
-```
-
 ## Pull requests
 
 - Keep changes focused and explain the user-visible behavior.

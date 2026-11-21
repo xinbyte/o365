@@ -15,7 +15,7 @@ Report privately to the maintainer listed in the repository profile, or use
 the repository's private security advisory feature. Include:
 
 - affected version or commit;
-- deployment mode (Demo, local, reverse proxy, native TLS);
+- deployment mode (local, reverse proxy, native TLS);
 - a minimal description and impact;
 - whether any real tenant or secret was exposed.
 

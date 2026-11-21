@@ -17,9 +17,8 @@ export default function TenantsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { activateTenant } = useTenant()
   const { tenants: allTenants, source, error: dataError, refresh } = useData()
-  const { user, canWrite } = useAuth()
+  const { canWrite } = useAuth()
   const { push } = useToast()
-  const isDemo = user?.mode === 'demo'
   const [query, setQuery] = useState('')
   const [health, setHealth] = useState<HealthFilter>('all')
   const [statusFilter, setStatusFilter] = useState<'all' | 'Active' | 'Suspended' | 'Expired'>('all')
@@ -83,7 +82,7 @@ export default function TenantsPage() {
         <div className="summary-spacer" />
         <div className="summary-metric"><span>Portfolio users</span><strong>{allTenants.reduce((sum, tenant) => sum + tenant.users, 0).toLocaleString()}</strong></div>
         <div className="summary-metric"><span>License utilization</span><strong>{pct(allTenants.reduce((sum, tenant) => sum + tenant.licenseUsed, 0), allTenants.reduce((sum, tenant) => sum + tenant.licenseTotal, 0))}%</strong></div>
-        <div className="summary-metric"><span>Source</span><strong>{source === 'mock' ? 'Mock' : isDemo ? 'Demo' : 'API'}</strong></div>
+        <div className="summary-metric"><span>Source</span><strong>{source === 'mock' ? 'Mock' : 'API'}</strong></div>
       </div>
 
       <Card>

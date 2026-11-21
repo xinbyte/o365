@@ -10,8 +10,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.env.Environment;
-import org.springframework.core.env.Profiles;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -42,9 +40,6 @@ public class ApiAuthController {
 
     @Autowired
     private AuthenticationManager authenticationManager;
-
-    @Autowired
-    private Environment environment;
 
     @Autowired
     private RateLimitService rateLimitService;
@@ -177,7 +172,6 @@ public class ApiAuthController {
         }
         user.put("role", role);
         user.put("capabilities", capabilities(role));
-        user.put("mode", environment.acceptsProfiles(Profiles.of("demo")) ? "demo" : "real");
         return user;
     }
 

@@ -272,30 +272,7 @@ sudo chown -R 10001:10001 /srv/o365/data
 
 ---
 
-## 4. Demo 单容器
-
-```bash
-docker compose -f deploy/docker-compose.demo.yml pull
-docker compose -f deploy/docker-compose.demo.yml up -d
-```
-
-访问：
-
-```text
-http://<host>:18082/app/
-```
-
-Demo 账号：
-
-```text
-admin / demo123
-```
-
-Compose 已设置 `DEMO_MODE_ENABLED=true`；如果手动用 `SPRING_PROFILES_ACTIVE=demo` 启动，必须同时设置该变量，否则应用会拒绝启动。
-
----
-
-## 5. 验证
+## 4. 验证
 
 默认 HTTP：
 
@@ -318,7 +295,7 @@ docker inspect --format '{{.State.Health.Status}}' <container>
 
 ---
 
-## 6. 安全清单
+## 5. 安全清单
 
 - 生产环境公网只开放反代 `443`
 - 局域网测试可保留 `18081` 对所有网卡开放；测试结束后用防火墙限制来源

@@ -312,14 +312,14 @@ export default function AppShell() {
         <div className="sidebar-footer">
           <div className="env-row">
             <span className="env-dot" /> Production
-            <span className={`env-source ${source === 'backend' && user?.mode !== 'demo' ? 'env-live' : 'env-mock'}`}>{source === 'mock' ? 'MOCK' : user?.mode === 'demo' ? 'DEMO' : 'API'}</span>
+            <span className={`env-source ${source === 'backend' ? 'env-live' : 'env-mock'}`}>{source === 'mock' ? 'MOCK' : 'API'}</span>
             <span className="env-version">v2.0.0</span>
           </div>
           <div className="sidebar-user">
             <Avatar initials={(user?.username ?? 'MC').slice(0, 2).toUpperCase()} color="#5C2D91" size="sm" />
             <span>
               <strong>{user?.username ?? 'Mia Chen'}</strong>
-              <small>{source === 'backend' ? `${user?.mode === 'demo' ? 'Demo' : 'Backend'} · ${role}` : 'Mock session'}</small>
+              <small>{source === 'backend' ? `Backend · ${role}` : 'Mock session'}</small>
             </span>
             {source === 'backend' ? (
               <button

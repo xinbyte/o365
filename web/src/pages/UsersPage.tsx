@@ -58,8 +58,7 @@ function formatLastSignIn(value: string) {
 export default function UsersPage() {
   const { tenantId } = useParams()
   const { tenants, current, setCurrentId } = useTenant()
-  const { user, canWrite } = useAuth()
-  const isDemo = user?.mode === 'demo'
+  const { canWrite } = useAuth()
   const { push } = useToast()
   const [searchParams, setSearchParams] = useSearchParams()
   const tenant = tenants.find((item) => item.id === tenantId) ?? current
@@ -317,7 +316,6 @@ export default function UsersPage() {
           : `${meta.total.toLocaleString()} users in this tenant. Search, filter, and act on accounts without leaving the list.`}
         actions={
           <>
-            {isDemo ? <Badge tone="warning" dot>Snapshot data</Badge> : null}
             <button className="btn btn-secondary btn-sm" onClick={exportUsers} disabled={!pageRows.length}><Download size={15} /> Export</button>
             <button className="btn btn-primary btn-sm" onClick={() => setCreateOpen(true)} disabled={!canWrite} title={canWrite ? undefined : 'Read-only role'}><Plus size={15} /> Create user</button>
           </>
@@ -486,12 +484,6 @@ export default function UsersPage() {
       </Card>
 
       {administratorView ? <PrivilegedUsersCard tenantId={tenant.id} /> : null}
-
-      {isDemo ? (
-        <div className="page-footnote">
-          Users in this demo are read from ta_user_snapshot. Create, enable/disable, and delete update that table; they do not call Microsoft Graph yet.
-        </div>
-      ) : null}
 
       <UserDrawer
         user={drawerUser}
