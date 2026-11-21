@@ -27,7 +27,9 @@ services:
       TLS_DAYS: "825"
       TZ: "UTC"
     volumes:
-      - o365-real-data:/data
+      # Host bind mount keeps the database, TLS keystore and backups outside
+      # Docker's volume store. Override O365_DATA_DIR to use another path.
+      - "${O365_DATA_DIR:-/srv/o365/data}:/data"
     ports:
       # Native TLS: "18443:8443"
       # Bind to all interfaces for direct LAN access. Restrict the host firewall
@@ -47,6 +49,3 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
-
-volumes:
-  o365-real-data:

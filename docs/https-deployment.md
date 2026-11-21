@@ -28,9 +28,12 @@ o365 容器 :9527
 默认 Compose 只有一个服务：
 
 ```bash
+sudo install -d -m 700 -o 10001 -g 10001 /srv/o365/data
 docker compose -f deploy/docker-compose.yml pull
 docker compose -f deploy/docker-compose.yml up -d
 ```
+
+数据目录默认是宿主机 bind mount `/srv/o365/data`，可以通过 `O365_DATA_DIR` 覆盖。容器内运行用户是 UID/GID `10001`，宿主机目录必须对该 UID 可写。
 
 直接访问：
 
@@ -51,6 +54,19 @@ https://<host>/               # 302 → /app/
 空库首次访问 `/app/` 时使用 **First-time setup** 创建管理员。邀请链接使用 `/app/refer?inviteCd=...`。
 
 默认端口绑定到所有网卡，方便局域网测试。生产环境建议只让反向代理访问该端口，或者用防火墙限制来源。
+
+### 从旧 named volume 迁移到宿主机目录
+
+旧版默认卷名是 `deploy_o365-real-data`。升级时先停止容器，复制数据，再重建：
+
+```bash
+docker compose -f deploy/docker-compose.yml stop backend
+sudo install -d -m 700 -o 10001 -g 10001 /srv/o365/data
+sudo cp -a /var/lib/docker/volumes/deploy_o365-real-data/_data/. /srv/o365/data/
+docker compose -f deploy/docker-compose.yml up -d --force-recreate
+```
+
+确认新容器数据正常后再手动处理旧卷。不要在确认前执行 `docker volume rm deploy_o365-real-data`。
 
 ---
 
@@ -241,7 +257,7 @@ https://<host>:18443/app/
 | `environment.TLS_CN` | `"o365.local"` | 自签证书 CN |
 | `environment.TLS_DAYS` | `"825"` | 自签证书有效天数 |
 | `environment.TZ` | `"UTC"` | JVM/日志时区，如 `"Asia/Shanghai"` |
-| `volumes` | `o365-real-data:/data` | 数据、证书和备份 |
+| `volumes` | `${O365_DATA_DIR:-/srv/o365/data}:/data` | 宿主机数据目录、证书和备份 |
 
 ### 3.5 资源与运行参数
 
@@ -271,6 +287,8 @@ Compose 默认已经启用：
 使用宿主机 bind mount 时，需要让 UID `10001` 可写数据目录：
 
 ```bash
+sudo install -d -m 700 -o 10001 -g 10001 /srv/o365/data
+# 已有数据目录只修正所有权：
 sudo chown -R 10001:10001 /srv/o365/data
 ```
 
