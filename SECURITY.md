@@ -21,6 +21,9 @@ the repository's private security advisory feature. Include:
 
 Do not test against tenants you do not own. Do not rotate or use credentials
 found in old commits or documentation.
+O365 v1 import files contain tenant client secrets. Upload them only over a
+trusted connection, do not leave them in shared storage, and delete them after
+migration.
 
 ## Threat model
 

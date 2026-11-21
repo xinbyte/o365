@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- O365 v1 migration import for `export_app_info.csv` with preview, encoding
+  detection, duplicate protection, encrypted secrets, admin-only authorization,
+  and step-up confirmation.
+
 ## 2.0.0
 
 ### Changed

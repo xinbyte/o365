@@ -157,6 +157,16 @@ class SecurityHardeningTest {
     }
 
     @Test
+    void stepUpFilterBlocksV1ImportWithoutRecentReauth() throws Exception {
+        StepUpFilter filter = new StepUpFilter();
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/v1/tenants/import/v1");
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+        filter.doFilter(req, resp, new MockFilterChain());
+        assertEquals(403, resp.getStatus());
+        assertTrue(resp.getContentAsString().contains("STEP_UP_REQUIRED"));
+    }
+
+    @Test
     void wxLoginApprovalIsolatesConcurrentChallenges() {
         WxLoginApprovalService service = new WxLoginApprovalService();
         WxLoginApprovalService.PendingApproval c1 = service.createChallenge("admin1", "10.0.0.1");

@@ -23,6 +23,7 @@ public class StepUpFilter extends OncePerRequestFilter {
     public static final long VALID_MILLIS = 5 * 60 * 1000L;
 
     private static final Pattern TENANT_CREATE = Pattern.compile("^/api/v1/tenants$");
+    private static final Pattern TENANT_IMPORT = Pattern.compile("^/api/v1/tenants/import/v1$");
     private static final Pattern TENANT_UPDATE = Pattern.compile("^/api/v1/tenants/\\d+$");
     private static final Pattern APP_SECRET_WRITE = Pattern.compile("^/api/v1/tenants/\\d+/applications/.*/(add-secret|rotate-secret)$");
     private static final Pattern APP_CREATE = Pattern.compile("^/api/v1/tenants/\\d+/applications$");
@@ -57,6 +58,7 @@ public class StepUpFilter extends OncePerRequestFilter {
         }
         if (!uri.startsWith("/api/v1/")) return false;
         if ("POST".equals(method) && TENANT_CREATE.matcher(uri).matches()) return true;
+        if ("POST".equals(method) && TENANT_IMPORT.matcher(uri).matches()) return true;
         if ("PATCH".equals(method) && TENANT_UPDATE.matcher(uri).matches()) return true;
         if ("DELETE".equals(method) && TENANT_UPDATE.matcher(uri).matches()) return true;
         if ("POST".equals(method) && APP_SECRET_WRITE.matcher(uri).matches()) return true;

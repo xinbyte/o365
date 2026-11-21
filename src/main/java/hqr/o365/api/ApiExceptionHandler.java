@@ -12,6 +12,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import hqr.o365.config.VaultLockedException;
 import hqr.o365.graph.GraphException;
@@ -34,6 +35,11 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(body);
     }
 
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<Map<String, Object>> uploadTooLarge(MaxUploadSizeExceededException ex) {
+        return error(HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE", "The uploaded file exceeds the 2 MB limit");
+    }
+
     @ExceptionHandler(GraphException.class)
     public ResponseEntity<Map<String, Object>> graphError(GraphException ex, HttpServletRequest request) {
         int status = ex.getStatus();
@@ -46,10 +52,11 @@ public class ApiExceptionHandler {
             message = "Microsoft Graph rejected the tenant credentials or permissions.";
         } else if (status == 404) {
             message = "Microsoft Graph resource was not found.";
-        } else if (status == 400 && isLocalValidationCode(code)) {
-            // These exceptions are raised by local validation, not returned by
-            // Microsoft Graph. Keep their actionable message while still hiding
-            // raw Graph error payloads.
+        } else if ((status == 400 && isLocalValidationCode(code))
+                || (status == 429 && "RATE_LIMITED".equals(code))) {
+            // These exceptions are raised by local validation or rate limiting,
+            // not returned by Microsoft Graph. Keep their actionable message
+            // while still hiding raw Graph error payloads.
             message = originalMessage;
         } else if (status >= 400 && status <= 499) {
             message = "Microsoft Graph rejected the request.";
@@ -80,6 +87,16 @@ public class ApiExceptionHandler {
                 || "CANNOT_DELETE_SELF".equals(code)
                 || "APP_NOT_FOUND".equals(code)
                 || "CONFIGURED_APP_PROTECTED".equals(code);
+    }
+
+    private ResponseEntity<Map<String, Object>> error(HttpStatus status, String code, String message) {
+        Map<String, Object> error = new LinkedHashMap<String, Object>();
+        error.put("code", code);
+        error.put("message", message);
+        Map<String, Object> body = new LinkedHashMap<String, Object>();
+        body.put("data", null);
+        body.put("error", error);
+        return ResponseEntity.status(status).body(body);
     }
 
     private void recordFailure(HttpServletRequest request, String message) {

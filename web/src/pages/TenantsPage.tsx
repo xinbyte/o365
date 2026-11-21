@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowUpRight, Building2, Plus, Search, ShieldAlert, ShieldCheck } from 'lucide-react'
+import { ArrowUpRight, Building2, Plus, Search, ShieldAlert, ShieldCheck, Upload } from 'lucide-react'
+import { apiUpload } from '../api/client'
 import { pct } from '../lib/format'
 import { useTenant } from '../lib/tenant'
 import { useData } from '../lib/data'
 import { useAuth } from '../lib/auth'
 import { useToast } from '../lib/toast'
-import { Badge, Card, HealthRing, PageHeader, ProgressBar } from '../components/ui'
+import { Badge, Card, HealthRing, Modal, PageHeader, ProgressBar } from '../components/ui'
 import TenantFormDrawer from '../components/TenantFormDrawer'
-import type { Tenant } from '../types'
+import type { Tenant, V1ImportPreview, V1ImportResult } from '../types'
 
 type HealthFilter = 'all' | 'healthy' | 'warning' | 'critical'
 
@@ -17,7 +18,7 @@ export default function TenantsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { activateTenant } = useTenant()
   const { tenants: allTenants, source, error: dataError, refresh } = useData()
-  const { canWrite } = useAuth()
+  const { canWrite, isAdmin } = useAuth()
   const { push } = useToast()
   const [query, setQuery] = useState('')
   const [health, setHealth] = useState<HealthFilter>('all')
@@ -25,6 +26,11 @@ export default function TenantsPage() {
   const [formOpen, setFormOpen] = useState(false)
   const [formMode, setFormMode] = useState<'create' | 'edit'>('create')
   const [editingTenant, setEditingTenant] = useState<Tenant | undefined>(undefined)
+  const [importOpen, setImportOpen] = useState(false)
+  const [importFile, setImportFile] = useState<File | null>(null)
+  const [importPreview, setImportPreview] = useState<V1ImportPreview | null>(null)
+  const [importError, setImportError] = useState('')
+  const [importBusy, setImportBusy] = useState<'preview' | 'apply' | null>(null)
 
   useEffect(() => {
     if (searchParams.get('create') !== '1') return
@@ -52,13 +58,77 @@ export default function TenantsPage() {
     critical: allTenants.filter((tenant) => tenant.healthTone === 'critical').length,
   }
 
+  const openImport = () => {
+    setImportFile(null)
+    setImportPreview(null)
+    setImportError('')
+    setImportOpen(true)
+  }
+
+  const closeImport = () => {
+    if (importBusy) return
+    setImportOpen(false)
+  }
+
+  const selectImportFile = (file: File | null) => {
+    setImportFile(file)
+    setImportPreview(null)
+    setImportError('')
+  }
+
+  const previewImport = async () => {
+    if (!importFile) return
+    setImportBusy('preview')
+    setImportError('')
+    try {
+      const form = new FormData()
+      form.append('file', importFile)
+      const result = await apiUpload<{ data: V1ImportPreview }>('/tenants/import/v1/preview', form)
+      setImportPreview(result.data)
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : 'Unable to read the v1 export.')
+    } finally {
+      setImportBusy(null)
+    }
+  }
+
+  const applyImport = async () => {
+    if (!importFile || !importPreview?.ready) return
+    setImportBusy('apply')
+    setImportError('')
+    try {
+      const form = new FormData()
+      form.append('file', importFile)
+      const result = await apiUpload<{ data: V1ImportResult }>('/tenants/import/v1', form)
+      await refresh()
+      push({
+        title: 'O365 v1 import completed',
+        detail: `${result.data.created} created, ${result.data.skipped} skipped, ${result.data.invalid} invalid.`,
+      })
+      setImportOpen(false)
+      setImportFile(null)
+      setImportPreview(null)
+    } catch (err) {
+      setImportError(err instanceof Error ? err.message : 'The import was rejected.')
+    } finally {
+      setImportBusy(null)
+    }
+  }
+
   return (
     <>
       <PageHeader
         eyebrow="Tenants"
         title="Tenant portfolio"
         description="Monitor health, credentials, licenses, and domains across every connected Microsoft 365 tenant."
-        actions={<button className="btn btn-primary btn-sm" onClick={() => { setFormMode('create'); setEditingTenant(undefined); setFormOpen(true) }} disabled={!canWrite} title={canWrite ? undefined : 'Read-only role'}><Plus size={15} /> Add tenant</button>}
+        actions={(
+          <>
+            <button className="btn btn-secondary btn-sm" onClick={openImport} disabled={!isAdmin} title={isAdmin ? undefined : 'Administrator role required'}>
+              <Upload size={15} /> Import v1
+            </button>
+            <button className="btn btn-primary btn-sm" onClick={() => { setFormMode('create'); setEditingTenant(undefined); setFormOpen(true) }} disabled={!canWrite} title={canWrite ? undefined : 'Read-only role'}><Plus size={15} /> Add tenant</button>
+          </>
+        )}
       />
 
       {dataError ? <div className="inline-empty">{dataError}</div> : null}
@@ -218,6 +288,69 @@ export default function TenantsPage() {
         <span>·</span>
         <span>Health metrics refresh only when you run Sync or when a scheduled report runs. Secrets are masked until revealed with step-up authentication.</span>
       </div>
+
+      <Modal
+        open={importOpen}
+        title="Import from O365 v1"
+        onClose={closeImport}
+        footer={
+          <>
+            <button className="btn btn-secondary btn-sm" onClick={closeImport} disabled={Boolean(importBusy)}>Cancel</button>
+            {importPreview ? (
+              <button className="btn btn-primary btn-sm" onClick={() => void applyImport()} disabled={Boolean(importBusy) || !importPreview.ready} title={importPreview.ready ? undefined : 'No importable rows'}>
+                {importBusy === 'apply' ? 'Importing…' : `Import ${importPreview.ready} tenant${importPreview.ready === 1 ? '' : 's'}`}
+              </button>
+            ) : (
+              <button className="btn btn-primary btn-sm" onClick={() => void previewImport()} disabled={Boolean(importBusy) || !importFile}>
+                {importBusy === 'preview' ? 'Reading…' : 'Preview CSV'}
+              </button>
+            )}
+          </>
+        }
+      >
+        <p className="modal-copy">
+          Upload <span className="mono">export_app_info.csv</span> from O365 v1 (Configuration → Export apps). Only tenant and application credentials are migrated. The v1 tenant password is ignored; existing tenant IDs are skipped. Secrets are encrypted at rest and are never shown here.
+        </p>
+        <label className="field field-full">
+          <span>O365 v1 CSV file</span>
+          <input
+            type="file"
+            accept=".csv,text/csv,application/vnd.ms-excel"
+            onChange={(event) => selectImportFile(event.target.files?.[0] ?? null)}
+            disabled={Boolean(importBusy)}
+          />
+        </label>
+        {importError ? <div className="login-error">{importError}</div> : null}
+        {importPreview ? (
+          <>
+            <div className="summary-strip">
+              <div className="summary-metric"><span>Encoding</span><strong>{importPreview.encoding}</strong></div>
+              <div className="summary-metric"><span>Ready</span><strong>{importPreview.ready}</strong></div>
+              <div className="summary-metric"><span>Duplicate</span><strong>{importPreview.duplicate}</strong></div>
+              <div className="summary-metric"><span>Invalid</span><strong>{importPreview.invalid}</strong></div>
+            </div>
+            <div className="table-wrap">
+              <table className="data-table">
+                <thead><tr><th>Line</th><th>Status</th><th>Tenant</th><th>App ID</th><th>Remarks</th><th>Message</th></tr></thead>
+                <tbody>
+                  {importPreview.details.map((row) => (
+                    <tr key={`${row.line}-${row.tenantId}`}>
+                      <td>{row.line}</td>
+                      <td><Badge tone={row.status === 'ready' ? 'success' : row.status === 'duplicate' ? 'warning' : 'danger'}>{row.status}</Badge></td>
+                      <td className="mono">{row.tenantId || '—'}</td>
+                      <td className="mono">{row.appId || '—'}</td>
+                      <td>{row.remarks || '—'}</td>
+                      <td className="muted">{row.message || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {importPreview.detailsTruncated ? <p className="form-help">Preview is limited to the first 200 rows; import still processes the full file.</p> : null}
+            <p className="form-help">Import requires a recent password verification. After import, run Sync on each imported tenant to collect metrics.</p>
+          </>
+        ) : null}
+      </Modal>
 
       <TenantFormDrawer
         open={formOpen}

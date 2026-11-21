@@ -118,6 +118,35 @@ export interface PlatformUser {
   enabled: boolean
 }
 
+export interface V1ImportRow {
+  line: number
+  tenantId: string
+  appId: string
+  userId: string
+  remarks: string
+  status: 'ready' | 'duplicate' | 'invalid'
+  message: string
+}
+
+export interface V1ImportPreview {
+  source: string
+  encoding: string
+  totalRows: number
+  ready: number
+  duplicate: number
+  invalid: number
+  details: V1ImportRow[]
+  detailsTruncated: boolean
+}
+
+export interface V1ImportResult {
+  totalRows: number
+  created: number
+  skipped: number
+  invalid: number
+  selectedTenantId: string | null
+}
+
 export interface PrivilegedUser {
   id: string
   roleName: string

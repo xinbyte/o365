@@ -1,5 +1,6 @@
 package hqr.o365.ctrl;
 
+import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -34,12 +35,14 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 import hqr.o365.api.AuditService;
 import hqr.o365.api.GraphUsageReportService;
 import hqr.o365.api.JobService;
 import hqr.o365.api.TenantAdminService;
 import hqr.o365.api.TenantDirectoryService;
+import hqr.o365.api.V1TenantImportService;
 import hqr.o365.config.RateLimitService;
 import hqr.o365.config.SecretCryptoService;
 import hqr.o365.config.VaultLockedException;
@@ -64,6 +67,7 @@ import hqr.o365.domain.TaTenantMetric;
 import hqr.o365.domain.TaTenantMetricDaily;
 import hqr.o365.domain.TaUser;
 import hqr.o365.graph.GraphException;
+import hqr.o365.imports.V1TenantCsvParser;
 import hqr.o365.service.ResetSystemInfo;
 import hqr.o365.service.SwitchConfig;
 import hqr.o365.service.UpdateSystemInfo;
@@ -88,6 +92,7 @@ public class ApiController {
     @Autowired private SwitchConfig switchConfig;
     @Autowired private TenantDirectoryService directory;
     @Autowired private TenantAdminService tenantAdmin;
+    @Autowired private V1TenantImportService v1TenantImport;
     @Autowired private AuditService audit;
     @Autowired private JobService jobService;
     @Autowired private GraphUsageReportService usageReports;
@@ -112,6 +117,26 @@ public class ApiController {
         TaOfficeInfo created = tenantAdmin.create(body);
         audit.success(String.valueOf(created.getSeqNo()), "tenant.create", created.getRemarks(), "Tenant created and initial sync attempted");
         return Collections.singletonMap("data", tenantDto(created));
+    }
+
+    @PostMapping(value = "/tenants/import/v1/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Map<String, Object> previewV1Import(@RequestParam("file") MultipartFile file) {
+        if (!rateLimitService.allow("v1-import-preview:" + currentUsername(), 20, 10 * 60 * 1000L)) {
+            throw new GraphException(429, "RATE_LIMITED", "Too many preview attempts. Try again later.");
+        }
+        return Collections.singletonMap("data", v1TenantImport.preview(readV1ImportFile(file)));
+    }
+
+    @PostMapping(value = "/tenants/import/v1", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Map<String, Object> importV1(@RequestParam("file") MultipartFile file) {
+        if (!rateLimitService.allow("v1-import:" + currentUsername(), 5, 10 * 60 * 1000L)) {
+            throw new GraphException(429, "RATE_LIMITED", "Too many import attempts. Try again later.");
+        }
+        Map<String, Object> result = v1TenantImport.apply(readV1ImportFile(file));
+        audit.success(null, "tenant.import.v1", "O365 v1 export",
+                "created=" + result.get("created") + " skipped=" + result.get("skipped")
+                        + " invalid=" + result.get("invalid"));
+        return Collections.singletonMap("data", result);
     }
 
     @PostMapping("/tenants/validate")
@@ -769,6 +794,20 @@ public class ApiController {
     private String currentUsername() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         return authentication == null ? "" : authentication.getName();
+    }
+
+    private byte[] readV1ImportFile(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new GraphException(400, "INVALID_V1_IMPORT", "Select an O365 v1 export_app_info.csv file");
+        }
+        if (file.getSize() > V1TenantCsvParser.MAX_BYTES) {
+            throw new GraphException(400, "INVALID_V1_IMPORT", "The CSV file exceeds the 2 MB limit");
+        }
+        try {
+            return file.getBytes();
+        } catch (IOException ex) {
+            throw new GraphException(400, "INVALID_V1_IMPORT", "Unable to read the uploaded CSV file");
+        }
     }
 
     @GetMapping("/settings")

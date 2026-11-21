@@ -18,18 +18,14 @@ export function requestStepUp() {
   window.dispatchEvent(new CustomEvent(STEP_UP_EVENT))
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
-    credentials: 'include',
-    ...init,
-    headers: {
-      Accept: 'application/json',
-      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
-      ...(init?.headers ?? {}),
-    },
-  })
+async function parseResponse<T>(response: Response): Promise<T> {
   const text = await response.text()
-  const body = text ? JSON.parse(text) : null
+  let body: { error?: { code?: string; message?: string } } | null = null
+  try {
+    body = text ? JSON.parse(text) : null
+  } catch {
+    body = null
+  }
   if (!response.ok) {
     const code = body?.error?.code
     if (response.status === 403 && code === 'STEP_UP_REQUIRED') {
@@ -41,6 +37,19 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     throw new ApiError(response.status, body?.error?.message ?? response.statusText, code)
   }
   return body as T
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    credentials: 'include',
+    ...init,
+    headers: {
+      Accept: 'application/json',
+      ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(init?.headers ?? {}),
+    },
+  })
+  return parseResponse<T>(response)
 }
 
 export function apiGet<T>(path: string) {
@@ -57,4 +66,14 @@ export function apiPatch<T>(path: string, body?: unknown) {
 
 export function apiDelete<T>(path: string) {
   return request<T>(path, { method: 'DELETE' })
+}
+
+export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    method: 'POST',
+    credentials: 'include',
+    body: form,
+    headers: { Accept: 'application/json' },
+  })
+  return parseResponse<T>(response)
 }

@@ -8,6 +8,7 @@
 
 - 单容器：Spring Boot 同时提供 React `/app/` 和 API `/api/v1`
 - 多租户：租户创建、同步、健康状态、密钥管理
+- 支持从 O365 v1 的 `export_app_info.csv` 导入租户和应用凭据
 - 用户：搜索、分页、创建、启用/禁用、删除、完整资料编辑、管理员角色、许可证
 - 域名、应用凭据、邀请码、报表、审计、通知、Job Center
 - 会话登录、RBAC（ADMIN/OPERATOR/VIEWER）、Step-up、限流、Origin/Referer 校验、CSP
@@ -55,6 +56,14 @@ docker compose -f deploy/docker-compose.yml up -d
 如果你是从旧版 `o365-real-data` Docker 卷升级，需要先把卷内数据复制到新的宿主机目录，再重建容器。保留旧卷作为回滚点，确认新容器正常后再手动清理。
 
 HTTPS、反向代理、原生 TLS、数据备份和运行参数见[部署与 HTTPS](docs/https-deployment.md)。
+
+## 从 O365 v1 导入
+
+在旧版 v1 的 **Configuration → Export apps** 导出 `export_app_info.csv`，然后登录 v2：
+
+**Tenants → Import v1 → 选择 CSV → Preview CSV → Import**
+
+导入租户/应用凭据，旧版租户密码字段会被忽略，现有 `tenantid` 会跳过；导入的 Secret 会使用当前 envelope encryption 加密保存。详细规则见 [O365 v1 导入](docs/o365-v1-import.md)。
 
 ## 构建
 
