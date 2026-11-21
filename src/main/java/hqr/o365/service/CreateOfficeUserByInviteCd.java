@@ -1,6 +1,8 @@
 package hqr.o365.service;
 
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,208 +18,212 @@ import org.springframework.web.client.HttpClientErrorException.BadRequest;
 
 import com.alibaba.fastjson2.JSON;
 
+import hqr.o365.config.SecretCryptoService;
+import hqr.o365.config.VaultLockedException;
 import hqr.o365.dao.TaInviteInfoRepo;
 import hqr.o365.dao.TaOfficeInfoRepo;
 import hqr.o365.domain.OfficeUser;
 import hqr.o365.domain.TaInviteInfo;
 import hqr.o365.domain.TaOfficeInfo;
+import hqr.o365.graph.GraphException;
+import hqr.o365.graph.GraphInputValidator;
 
 @Service
 public class CreateOfficeUserByInviteCd {
-	private RestTemplate restTemplate = new RestTemplate();
-	
+	private final RestTemplate restTemplate = new RestTemplate();
+
 	@Autowired
 	private TaOfficeInfoRepo repo;
-	
+
 	@Autowired
 	private ValidateAppInfo vai;
-	
+
 	@Autowired
 	private TaInviteInfoRepo tii;
-	
+
 	@Autowired
 	private GetOrganizationInfo goi;
-	
+
+	@Autowired
+	private SecretCryptoService crypto;
+
 	@Value("${UA}")
-    private String ua;
-	
-	@CacheEvict(value= {"cacheOfficeUser","cacheInviteInfo","cacheOfficeUserSearch"}, allEntries = true)
-	public String createCommonUser(String mailNickname, String displayName, String inviteCd, String password){
-		String resultMsg = "失败";
+	private String ua;
+
+	@CacheEvict(value = { "cacheOfficeUser", "cacheInviteInfo", "cacheOfficeUserSearch" }, allEntries = true)
+	public String createCommonUser(String mailNickname, String displayName, String inviteCd, String password) {
+		if (!crypto.isUnlocked()) {
+			throw new VaultLockedException("Encryption vault is locked. An administrator must sign in to unlock it.");
+		}
+
+		String safeNickname = GraphInputValidator.validatePathSegment(mailNickname, "mailNickname");
+		String safeDisplayName = displayName == null ? "" : displayName.trim();
+		if (safeDisplayName.isEmpty()) {
+			return "显示名称不能为空";
+		}
+
 		Optional<TaInviteInfo> opt = tii.findById(inviteCd);
-		if(opt.isPresent()) {
-			TaInviteInfo tiiDo = opt.get();
-			
-			Date currentDt = new Date();
-			Date startDt = tiiDo.getStartDt();
-			Date endDt = tiiDo.getEndDt();
-			
-			if(startDt!=null&&startDt.after(currentDt)) {
-				resultMsg = "此邀请码尚未生效";
-				return resultMsg;
+		if (!opt.isPresent()) {
+			return "无效的邀请码";
+		}
+
+		TaInviteInfo tiiDo = opt.get();
+		Date currentDt = new Date();
+		Date startDt = tiiDo.getStartDt();
+		Date endDt = tiiDo.getEndDt();
+
+		if (startDt != null && startDt.after(currentDt)) {
+			return "此邀请码尚未生效";
+		}
+		if (endDt != null && endDt.before(currentDt)) {
+			return "此邀请码已过期";
+		}
+
+		if (!"1".equals(tiiDo.getInviteStatus())) {
+			if ("2".equals(tiiDo.getInviteStatus())) {
+				return "此邀请码正被使用中";
+			} else if ("3".equals(tiiDo.getInviteStatus())) {
+				return "此邀请码已使用";
+			} else if ("4".equals(tiiDo.getInviteStatus())) {
+				return "此邀请码使用出现错误";
 			}
-			
-			if(endDt!=null&&endDt.before(currentDt)) {
-				resultMsg = "此邀请码已过期";
-				return resultMsg;
-			}
-			
-			if("1".equals(tiiDo.getInviteStatus())){
-				//update the invite code to in-progress
-				tiiDo.setInviteStatus("2");
-				tii.save(tiiDo);
-				
-				Optional<TaOfficeInfo> opt1 = repo.findById(tiiDo.getSeqNo());
-				if(opt1.isPresent()) {
-					//get info
-					TaOfficeInfo ta = opt1.get();
-					String accessToken = "";
-					if(vai.checkAndGet(ta.getTenantId(), ta.getAppId(), ta.getSecretId())) {
-						accessToken = vai.getAccessToken();
-					}
-					
-					if(!"".equals(accessToken)) {
-						String userPrincipalName = mailNickname + tiiDo.getSuffix();
-						OfficeUser ou = new OfficeUser();
-						ou.setMailNickname(mailNickname);
-						ou.setUserPrincipalName(userPrincipalName);
-						ou.setDisplayName(displayName);
-						ou.getPasswordProfile().setPassword(password);
-						ou.getPasswordProfile().setForceChangePasswordNextSignIn(true);
-						//set usage location
-						ou.setUsageLocation(goi.getUsageLocation(accessToken));
-						String createUserJson = JSON.toJSONString(ou);
-						
-						//1. create user
-						String endpoint = "https://graph.microsoft.com/v1.0/users";
-						HttpHeaders headers = new HttpHeaders();
-						headers.set(HttpHeaders.USER_AGENT, ua);
-						headers.add("Authorization", "Bearer "+accessToken);
-						headers.setContentType(MediaType.APPLICATION_JSON);
-						HttpEntity<String> requestEntity = new HttpEntity<String>(createUserJson, headers);
-						try {
-							ResponseEntity<String> response= restTemplate.postForEntity(endpoint, requestEntity, String.class);
-							if(response.getStatusCodeValue()==201) {
-								response.getBody();
-								System.out.println( "成功创建用户："+ou.getUserPrincipalName());
-								Thread.sleep(500);
-							}
-							else {
-								tiiDo.setResult("创建用户出错 1");
-								tiiDo.setInviteStatus("4");
-								tii.save(tiiDo);
-								resultMsg = "创建用户出错";
-								return resultMsg;
-							}
-						}
-						catch (Exception e) {
-							if(e instanceof BadRequest) {
-								String responeBody = ((BadRequest) e).getResponseBodyAsString();
-								System.out.println(responeBody);
-								if(responeBody.indexOf("same value")>=0) {
-									tiiDo.setResult("此前缀已存在，请选择一个另外的前缀");
-									tiiDo.setInviteStatus("1");
-									tii.save(tiiDo);
-									resultMsg = "此前缀已存在，请选择一个另外的前缀";
-									return resultMsg;
-								}
-								else {
-									tiiDo.setResult("创建用户出错 2");
-									tiiDo.setInviteStatus("4");
-									tii.save(tiiDo);
-									resultMsg = "创建用户出错";
-									return resultMsg;
-								}
-							}
-							else {
-								tiiDo.setResult("创建用户出错 3");
-								tiiDo.setInviteStatus("4");
-								tii.save(tiiDo);
-								resultMsg = "创建用户出错";
-								return resultMsg;
-							}
-						}
-						
-						//2. assign license
-						String licenses = tiiDo.getLicenses();
-						if(licenses!=null&&!"".equals(licenses)) {
-							System.out.println("开始分配订阅："+licenses);
-							String acs [] = licenses.split(",");
-							for (String license : acs) {
-								String licenseJson = "{\"addLicenses\": [{\"disabledPlans\": [],\"skuId\": \""+license+"\",}],\"removeLicenses\": [ ]}";
-								
-								endpoint = "https://graph.microsoft.com/v1.0/users/"+ou.getUserPrincipalName()+"/assignLicense";
-								
-								HttpHeaders headers2 = new HttpHeaders();
-								headers2.set(HttpHeaders.USER_AGENT, ua);
-								headers2.add("Authorization", "Bearer "+accessToken);
-								headers2.setContentType(MediaType.APPLICATION_JSON);
-								HttpEntity<String> requestEntity2 = new HttpEntity<String>(licenseJson, headers2);
-								
-								try {
-									ResponseEntity<String> response2= restTemplate.postForEntity(endpoint, requestEntity2, String.class);
-									if(response2.getStatusCodeValue()==200) {
-										response2.getBody();
-										tiiDo.setResult(ou.getUserPrincipalName());
-										tiiDo.setInviteStatus("3");
-										tii.save(tiiDo);
-										resultMsg = "0|"+ou.getUserPrincipalName();
-									}
-									else {
-										tiiDo.setResult("分配订阅时出错 1");
-										tiiDo.setInviteStatus("4");
-										tii.save(tiiDo);
-										resultMsg = "分配订阅时出错";
-										return resultMsg;
-									}
-								}
-								catch (Exception e) {
-									tiiDo.setResult("分配订阅时出错 2");
-									tiiDo.setInviteStatus("4");
-									tii.save(tiiDo);
-									resultMsg = "分配订阅时出错";
-									return resultMsg;
-								}
-							}
-						}
-						else {
-							tiiDo.setResult(ou.getUserPrincipalName());
-							tiiDo.setInviteStatus("3");
-							tii.save(tiiDo);
-							resultMsg = "0|"+ou.getUserPrincipalName();
-						}
-					}
-					else {
-						tiiDo.setResult("无效的全局");
-						tiiDo.setInviteStatus("4");
-						tii.save(tiiDo);
-						resultMsg = "无效的全局";
+			return "无效的邀请码状态";
+		}
+
+		Optional<TaOfficeInfo> opt1 = repo.findById(tiiDo.getSeqNo());
+		if (!opt1.isPresent()) {
+			return fail(tiiDo, "不存在的全局");
+		}
+		TaOfficeInfo ta = opt1.get();
+
+		// Validate everything that can be checked locally before claiming the
+		// invite. Once claimInvite() succeeds, every later failure must either
+		// restore status 1 or explicitly mark the invite as failed.
+		String suffix;
+		String userPrincipalName;
+		String safeUpn;
+		List<String> licenseIds = new ArrayList<String>();
+		try {
+			suffix = normalizeSuffix(tiiDo.getSuffix());
+			userPrincipalName = safeNickname + suffix;
+			safeUpn = GraphInputValidator.validatePathSegment(userPrincipalName, "userPrincipalName");
+			String licenses = tiiDo.getLicenses();
+			if (licenses != null && !licenses.trim().isEmpty()) {
+				for (String raw : licenses.split(",")) {
+					String license = raw.trim();
+					if (!license.isEmpty()) {
+						licenseIds.add(GraphInputValidator.validateUuid(license, "skuId"));
 					}
 				}
-				else {
-					tiiDo.setResult("不存在的全局");
-					tiiDo.setInviteStatus("4");
-					tii.save(tiiDo);
-					resultMsg = "不存在的全局";
+			}
+		} catch (GraphException ex) {
+			return fail(tiiDo, "邀请码配置无效，请联系管理员");
+		}
+
+		String accessToken;
+		try {
+			accessToken = vai.fetchAccessToken(ta.getTenantId(), ta.getAppId(), ta.getSecretId());
+		} catch (VaultLockedException ex) {
+			// No claim has been made yet, so the invite remains reusable.
+			throw ex;
+		} catch (Exception ex) {
+			accessToken = "";
+		}
+		if (accessToken == null || accessToken.isEmpty()) {
+			return fail(tiiDo, "无效的全局");
+		}
+
+		// Atomically claim the invite code to prevent TOCTOU double-redemption.
+		int claimed = tii.claimInvite(inviteCd, currentDt);
+		if (claimed != 1) {
+			return "此邀请码正被使用中";
+		}
+		tiiDo.setInviteStatus("2");
+
+		try {
+			OfficeUser ou = new OfficeUser();
+			ou.setMailNickname(safeNickname);
+			ou.setUserPrincipalName(userPrincipalName);
+			ou.setDisplayName(safeDisplayName);
+			ou.getPasswordProfile().setPassword(password);
+			ou.getPasswordProfile().setForceChangePasswordNextSignIn(true);
+			ou.setUsageLocation(goi.getUsageLocation(accessToken));
+			String createUserJson = JSON.toJSONString(ou);
+
+			String endpoint = "https://graph.microsoft.com/v1.0/users";
+			HttpHeaders headers = new HttpHeaders();
+			headers.set(HttpHeaders.USER_AGENT, ua);
+			headers.add("Authorization", "Bearer " + accessToken);
+			headers.setContentType(MediaType.APPLICATION_JSON);
+			HttpEntity<String> requestEntity = new HttpEntity<String>(createUserJson, headers);
+			try {
+				ResponseEntity<String> response = restTemplate.postForEntity(endpoint, requestEntity, String.class);
+				if (response.getStatusCodeValue() != 201) {
+					return fail(tiiDo, "创建用户出错");
+				}
+				Thread.sleep(500);
+			} catch (BadRequest ex) {
+				String responseBody = ex.getResponseBodyAsString();
+				if (responseBody != null && responseBody.indexOf("same value") >= 0) {
+					return failReusable(tiiDo, "此前缀已存在，请选择一个另外的前缀");
+				}
+				return fail(tiiDo, "创建用户出错");
+			}
+
+			for (String licenseId : licenseIds) {
+				String licenseJson = "{\"addLicenses\": [{\"disabledPlans\": [],\"skuId\": \""
+						+ licenseId + "\"}],\"removeLicenses\": []}";
+				endpoint = "https://graph.microsoft.com/v1.0/users/" + safeUpn + "/assignLicense";
+
+				HttpHeaders licenseHeaders = new HttpHeaders();
+				licenseHeaders.set(HttpHeaders.USER_AGENT, ua);
+				licenseHeaders.add("Authorization", "Bearer " + accessToken);
+				licenseHeaders.setContentType(MediaType.APPLICATION_JSON);
+				HttpEntity<String> licenseRequest = new HttpEntity<String>(licenseJson, licenseHeaders);
+				ResponseEntity<String> licenseResponse = restTemplate.postForEntity(endpoint, licenseRequest, String.class);
+				if (licenseResponse.getStatusCodeValue() != 200) {
+					return fail(tiiDo, "分配订阅时出错");
 				}
 			}
-			else if("2".equals(tiiDo.getInviteStatus())){
-				resultMsg = "此邀请码正被使用中";
-			}
-			else if("3".equals(tiiDo.getInviteStatus())){
-				resultMsg = "此邀请码已使用";
-			}
-			else if("4".equals(tiiDo.getInviteStatus())){
-				resultMsg = "此邀请码使用出现错误";
-			}
-			else {
-				resultMsg = "无效的邀请码状态";
-			}
+
+			success(tiiDo, userPrincipalName);
+			return "0|" + userPrincipalName;
+		} catch (VaultLockedException ex) {
+			failReusable(tiiDo, "加密库已锁定");
+			throw ex;
+		} catch (Exception ex) {
+			return fail(tiiDo, "创建用户出错");
 		}
-		else {
-			resultMsg = "无效的邀请码";
+	}
+
+	private String normalizeSuffix(String raw) {
+		String value = raw == null ? "" : raw.trim();
+		if (value.isEmpty()) {
+			throw new GraphException(400, "INVALID_INVITE_SUFFIX", "Invite code has no email suffix");
 		}
-		
-		return resultMsg;
+		if (value.startsWith("@")) {
+			value = value.substring(1);
+		}
+		return "@" + GraphInputValidator.validateDomain(value);
+	}
+
+	private String fail(TaInviteInfo invite, String message) {
+		invite.setResult(message);
+		invite.setInviteStatus("4");
+		tii.save(invite);
+		return message;
+	}
+
+	private String failReusable(TaInviteInfo invite, String message) {
+		invite.setResult(message);
+		invite.setInviteStatus("1");
+		tii.save(invite);
+		return message;
+	}
+
+	private void success(TaInviteInfo invite, String upn) {
+		invite.setResult(upn);
+		invite.setInviteStatus("3");
+		tii.save(invite);
 	}
 }

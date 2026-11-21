@@ -40,6 +40,9 @@ import hqr.o365.api.GraphUsageReportService;
 import hqr.o365.api.JobService;
 import hqr.o365.api.TenantAdminService;
 import hqr.o365.api.TenantDirectoryService;
+import hqr.o365.config.RateLimitService;
+import hqr.o365.config.SecretCryptoService;
+import hqr.o365.config.VaultLockedException;
 import hqr.o365.dao.TaAppRptRepo;
 import hqr.o365.dao.TaAuditEventRepo;
 import hqr.o365.dao.TaInviteInfoRepo;
@@ -80,6 +83,8 @@ public class ApiController {
     @Autowired private TaMasterCdRepo masterRepo;
     @Autowired private TaUserRepo userRepo;
     @Autowired private PasswordEncoder passwordEncoder;
+    @Autowired private RateLimitService rateLimitService;
+    @Autowired private SecretCryptoService crypto;
     @Autowired private SwitchConfig switchConfig;
     @Autowired private TenantDirectoryService directory;
     @Autowired private TenantAdminService tenantAdmin;
@@ -171,6 +176,9 @@ public class ApiController {
         if (password.isEmpty()) {
             return ResponseEntity.status(400).body(error("INVALID_REQUEST", "password is required"));
         }
+        if (!rateLimitService.allow("reveal-secret:" + current.getName(), 5, 5 * 60 * 1000L)) {
+            return ResponseEntity.status(429).body(error("RATE_LIMITED", "Too many secret reveal attempts. Try again later."));
+        }
         try {
             authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(current.getName(), password));
         } catch (AuthenticationException ex) {
@@ -179,7 +187,7 @@ public class ApiController {
         }
         audit.success(String.valueOf(seqNo), "tenant.secret.reveal", tenant.getRemarks(), "Stored client secret revealed");
         Map<String, Object> data = new LinkedHashMap<String, Object>();
-        data.put("secret", tenant.getSecretId());
+        data.put("secret", crypto.decrypt(tenant.getSecretId()));
         data.put("tenantId", tenant.getTenantId());
         data.put("appId", tenant.getAppId());
         return ResponseEntity.ok().header("Cache-Control", "no-store").body(Collections.singletonMap("data", data));
@@ -652,6 +660,12 @@ public class ApiController {
         user.setPasswd(passwordEncoder.encode(password));
         user.setRole(role);
         user.setEnabled(true);
+        if ("ADMIN".equals(role)) {
+            if (!crypto.isUnlocked()) {
+                throw new VaultLockedException("An administrator with a wrapped DEK must be signed in before creating another administrator");
+            }
+            user.setWrappedDek(crypto.wrapCurrentDek(password));
+        }
         user = userRepo.save(user);
         audit.success(null, "platform.user.create", username, "Role=" + role);
         return Collections.singletonMap("data", platformUserDto(user));
@@ -673,6 +687,26 @@ public class ApiController {
         if ("ADMIN".equals(previousRole) && previousEnabled
                 && (!"ADMIN".equals(role) || !enabled) && activeAdminCount() <= 1) {
             throw new GraphException(400, "LAST_ADMIN", "At least one active platform administrator is required");
+        }
+        String newPassword = body.containsKey("password") ? string(body.get("password")) : "";
+        if (!newPassword.isEmpty()) {
+            user.setPasswd(passwordEncoder.encode(newPassword));
+        }
+        if ("ADMIN".equals(role)) {
+            if (!newPassword.isEmpty()) {
+                if (!crypto.isUnlocked()) {
+                    throw new VaultLockedException("An administrator with a wrapped DEK must be signed in before changing an administrator password");
+                }
+                user.setWrappedDek(crypto.wrapCurrentDek(newPassword));
+            } else if (!"ADMIN".equals(previousRole)) {
+                // A newly promoted administrator must have a wrapped DEK from the
+                // outset; otherwise their first login after a restart could create
+                // a new DEK and orphan existing encrypted data.
+                throw new GraphException(400, "ADMIN_PASSWORD_REQUIRED",
+                        "Set a new password when promoting a platform user to ADMIN");
+            }
+        } else {
+            user.setWrappedDek(null);
         }
         user.setRole(role);
         user.setEnabled(enabled);
@@ -762,6 +796,8 @@ public class ApiController {
     public Map<String, Object> updateSettings(@RequestBody Map<String, Object> body) {
         Object raw = body.get("items");
         if (raw instanceof List) {
+            Map<String, String> values = new LinkedHashMap<String, String>();
+            Map<String, String> decodes = new LinkedHashMap<String, String>();
             for (Object item : (List<?>) raw) {
                 if (!(item instanceof Map)) continue;
                 Map<?, ?> entry = (Map<?, ?>) item;
@@ -770,7 +806,25 @@ public class ApiController {
                 String decode = string(entry.get("decode"));
                 if (key.isEmpty() || "••••••••".equals(value)) continue;
                 if (!settingsKeys().contains(key)) continue;
-                updateSystemInfo.updateInfo(key, value, decode);
+                values.put(key, value);
+                decodes.put(key, decode);
+            }
+            // Enabling WeChat approval, or clearing its allowlist while it is
+            // enabled, would make every login fail closed and lock administrators
+            // out.
+            String callbackInd = values.containsKey("WX_CALLBACK_IND")
+                    ? values.get("WX_CALLBACK_IND") : configValue("WX_CALLBACK_IND");
+            if ("Y".equalsIgnoreCase(callbackInd)) {
+                String approvers = values.containsKey("WX_APPROVER_IDS")
+                        ? values.get("WX_APPROVER_IDS") : configValue("WX_APPROVER_IDS");
+                if (approvers == null || approvers.trim().isEmpty()) {
+                    throw new GraphException(400, "WX_APPROVER_IDS_REQUIRED",
+                            "Set at least one approver in WX_APPROVER_IDS before enabling WeChat login approval");
+                }
+            }
+            for (Map.Entry<String, String> update : values.entrySet()) {
+                updateSystemInfo.updateInfo(update.getKey(), update.getValue(),
+                        decodes.containsKey(update.getKey()) ? decodes.get(update.getKey()) : "");
             }
             audit.success(null, "settings.update", "ta_master_cd", "System settings updated");
         }
@@ -791,7 +845,7 @@ public class ApiController {
         Collections.addAll(keys,
                 "GLOBAL_REG", "FORCE_CHANGE_PASSWORD", "DEFAULT_ADMIN_ROLE_ID",
                 "GEN_APP_RPT", "GEN_APP_RPT_CRON",
-                "WX_CALLBACK_IND", "WX_CALLBACK_TOKEN", "WX_CORPID", "WX_CORPSECRET", "WX_AGENTID", "WX_CALLBACK_AESKEY",
+                "WX_CALLBACK_IND", "WX_CALLBACK_TOKEN", "WX_CORPID", "WX_CORPSECRET", "WX_AGENTID", "WX_CALLBACK_AESKEY", "WX_APPROVER_IDS",
                 "CF_AUTH_EMAIL", "CF_AUTH_KEY",
                 "CUSTOM_USAGE_LOCATION_IND", "DEFAULT_USAGE_LOCATION");
         for (int i = 1; i <= 20; i++) keys.add("SEARCH_ROLE_" + i);
@@ -799,8 +853,7 @@ public class ApiController {
     }
 
     private boolean settingsSensitive(String key) {
-        return "WX_CALLBACK_TOKEN".equals(key) || "WX_CORPSECRET".equals(key)
-                || "WX_CALLBACK_AESKEY".equals(key) || "CF_AUTH_KEY".equals(key) || "CF_AUTH_EMAIL".equals(key);
+        return SecretCryptoService.isSensitiveSettingKey(key);
     }
 
     private Map<String, Object> integrations() {

@@ -30,6 +30,8 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 
 import cn.hutool.core.util.URLUtil;
+import hqr.o365.config.SecretCryptoService;
+import hqr.o365.config.VaultLockedException;
 import hqr.o365.dao.TaAppRptRepo;
 import hqr.o365.dao.TaMasterCdRepo;
 import hqr.o365.dao.TaOfficeInfoRepo;
@@ -54,12 +56,18 @@ public class ScanAppStatusServiceForOne {
 	
 	@Autowired
 	private TaMasterCdRepo tmc;
+
+	@Autowired
+	private SecretCryptoService crypto;
 	
 	@Value("${UA}")
     private String ua;
 	
 	@CacheEvict(value="cacheApprpt", allEntries = true)
 	public void execute(String seqNos) {
+		if (!crypto.isUnlocked()) {
+			throw new VaultLockedException("Encryption vault is locked. An administrator must sign in to unlock it.");
+		}
 		//copy the tenant id from ta_office_info to ta_app_rpt
 		String arr[] = seqNos.split(",");
 		for (String arrStr : arr) {

@@ -3,6 +3,7 @@ package hqr.o365.graph;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -13,10 +14,13 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.HttpStatusCodeException;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import hqr.o365.config.SecretCryptoService;
+import hqr.o365.config.VaultLockedException;
 import hqr.o365.domain.TaOfficeInfo;
 
 /**
@@ -40,11 +44,18 @@ public class GraphTokenService {
     private final Map<String, CachedToken> cache = new ConcurrentHashMap<String, CachedToken>();
     private final Map<String, Object> locks = new ConcurrentHashMap<String, Object>();
 
+    @Autowired
+    private SecretCryptoService crypto;
+
     @Value("${graph.login-base-url:https://login.microsoftonline.com}")
     private String loginBaseUrl;
 
     public String getToken(TaOfficeInfo tenant) {
-        String key = tenant.getTenantId() + "|" + tenant.getAppId();
+        if (!crypto.isUnlocked()) {
+            throw new VaultLockedException("Encryption vault is locked. An administrator must sign in to unlock it.");
+        }
+        String safeTenantId = GraphInputValidator.validateTenantId(tenant.getTenantId());
+        String key = safeTenantId + "|" + tenant.getAppId();
         CachedToken cached = cache.get(key);
         long now = System.currentTimeMillis();
         if (cached != null && cached.expiresAt > now + 60_000L) {
@@ -56,7 +67,7 @@ public class GraphTokenService {
             if (cached != null && cached.expiresAt > now + 60_000L) {
                 return cached.accessToken;
             }
-            CachedToken fresh = requestToken(tenant);
+            CachedToken fresh = requestToken(tenant, safeTenantId);
             cache.put(key, fresh);
             return fresh.accessToken;
         }
@@ -66,11 +77,13 @@ public class GraphTokenService {
         cache.remove(tenant.getTenantId() + "|" + tenant.getAppId());
     }
 
-    private CachedToken requestToken(TaOfficeInfo tenant) {
-        String url = loginBaseUrl + "/" + tenant.getTenantId() + "/oauth2/v2.0/token";
+    private CachedToken requestToken(TaOfficeInfo tenant, String safeTenantId) {
+        String url = UriComponentsBuilder.fromHttpUrl(loginBaseUrl)
+                .pathSegment(safeTenantId, "oauth2", "v2.0", "token")
+                .toUriString();
         MultiValueMap<String, String> form = new LinkedMultiValueMap<String, String>();
         form.add("client_id", tenant.getAppId());
-        form.add("client_secret", tenant.getSecretId());
+        form.add("client_secret", crypto.decrypt(tenant.getSecretId()));
         form.add("grant_type", "client_credentials");
         form.add("scope", "https://graph.microsoft.com/.default");
 

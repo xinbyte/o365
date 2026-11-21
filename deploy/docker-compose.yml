@@ -8,6 +8,13 @@ services:
       # Default false keeps direct HTTP usable. Set to "true" for the public
       # HTTPS reverse-proxy deployment.
       SESSION_COOKIE_SECURE: "false"
+      # Stored secrets use envelope encryption (DEK wrapped by admin password KEK);
+      # no APP_SECRET_KEY env var is needed. Set DB_PASSWORD if using a custom H2 password.
+      DB_PASSWORD: "${DB_PASSWORD:-}"
+      # Reverse proxies must overwrite X-Forwarded-* (never append client values).
+      # Framework mode keeps SameOriginFilter working when TLS terminates at Nginx.
+      FORWARD_HEADERS_STRATEGY: "framework"
+      TRUST_FORWARDED_HEADERS: "true"
       # Optional native TLS. For TLS, also change ports to "18443:8443".
       TLS_ENABLED: "false"
       TLS_MODE: "self-signed"
@@ -23,6 +30,8 @@ services:
       - o365-real-data:/data
     ports:
       # Native TLS: "18443:8443"
+      # Bind to all interfaces for direct LAN access. Restrict the host firewall
+      # when the port should only be reachable from a local reverse proxy.
       - "18081:9527"
     restart: unless-stopped
     mem_limit: 1g

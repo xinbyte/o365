@@ -13,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import hqr.o365.config.VaultLockedException;
 import hqr.o365.graph.GraphException;
 
 @RestControllerAdvice
@@ -21,6 +22,17 @@ public class ApiExceptionHandler {
     private static final Pattern TENANT_PATH = Pattern.compile("/tenants/(\\d+)");
 
     @Autowired private AuditService audit;
+
+    @ExceptionHandler(VaultLockedException.class)
+    public ResponseEntity<Map<String, Object>> vaultLocked(VaultLockedException ex) {
+        Map<String, Object> error = new LinkedHashMap<String, Object>();
+        error.put("code", "VAULT_LOCKED");
+        error.put("message", ex.getMessage());
+        Map<String, Object> body = new LinkedHashMap<String, Object>();
+        body.put("data", null);
+        body.put("error", error);
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(body);
+    }
 
     @ExceptionHandler(GraphException.class)
     public ResponseEntity<Map<String, Object>> graphError(GraphException ex, HttpServletRequest request) {
@@ -34,6 +46,11 @@ public class ApiExceptionHandler {
             message = "Microsoft Graph rejected the tenant credentials or permissions.";
         } else if (status == 404) {
             message = "Microsoft Graph resource was not found.";
+        } else if (status == 400 && isLocalValidationCode(code)) {
+            // These exceptions are raised by local validation, not returned by
+            // Microsoft Graph. Keep their actionable message while still hiding
+            // raw Graph error payloads.
+            message = originalMessage;
         } else if (status >= 400 && status <= 499) {
             message = "Microsoft Graph rejected the request.";
         } else {
@@ -50,6 +67,21 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(HttpStatus.valueOf(status)).body(body);
     }
 
+    private boolean isLocalValidationCode(String code) {
+        if (code == null) return false;
+        return code.startsWith("INVALID_")
+                || "ADMIN_PASSWORD_REQUIRED".equals(code)
+                || "WX_APPROVER_IDS_REQUIRED".equals(code)
+                || "ROLE_NOT_CONFIGURED".equals(code)
+                || "PLATFORM_USER_EXISTS".equals(code)
+                || "PLATFORM_USER_NOT_FOUND".equals(code)
+                || "LAST_ADMIN".equals(code)
+                || "CANNOT_DISABLE_SELF".equals(code)
+                || "CANNOT_DELETE_SELF".equals(code)
+                || "APP_NOT_FOUND".equals(code)
+                || "CONFIGURED_APP_PROTECTED".equals(code);
+    }
+
     private void recordFailure(HttpServletRequest request, String message) {
         if (request == null || !request.getRequestURI().startsWith("/api/v1/")) return;
         try {
@@ -63,5 +95,4 @@ public class ApiExceptionHandler {
             // Never let audit persistence replace the original API error.
         }
     }
-
 }

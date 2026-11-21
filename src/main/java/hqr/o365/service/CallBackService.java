@@ -1,7 +1,9 @@
 package hqr.o365.service;
 
 import java.io.StringReader;
+import java.util.HashSet;
 import java.util.Optional;
+import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
 import javax.xml.parsers.DocumentBuilder;
@@ -17,6 +19,7 @@ import org.xml.sax.InputSource;
 import com.qq.weixin.mp.aes.AesException;
 import com.qq.weixin.mp.aes.WXBizMsgCrypt;
 
+import hqr.o365.config.SecretCryptoService;
 import hqr.o365.dao.TaMasterCdRepo;
 import hqr.o365.domain.TaMasterCd;
 
@@ -25,94 +28,103 @@ public class CallBackService {
 
 	@Autowired
 	private TaMasterCdRepo tmc;
-	
+
+	@Autowired
+	private SecretCryptoService crypto;
+
+	@Autowired
+	private WxLoginApprovalService approvalService;
+
 	public String handleCallBack(HttpServletRequest request, String body) {
-		//GET -> bind , POST -> get msg
 		String method = request.getMethod();
 		String result = "";
-		
+
 		Optional<TaMasterCd> opt0 = tmc.findById("WX_CALLBACK_IND");
-		if(opt0.isPresent()) {
-			String indicator = opt0.get().getCd();
-			if("Y".equals(indicator)) {
-				Optional<TaMasterCd> opt1 = tmc.findById("WX_CALLBACK_TOKEN");
-				Optional<TaMasterCd> opt2 = tmc.findById("WX_CORPID");
-				Optional<TaMasterCd> opt3 =tmc.findById("WX_CALLBACK_AESKEY");
-				
-				if(opt1.isPresent()&&opt2.isPresent()&&opt3.isPresent()) {
-					
-					String sToken = opt1.get().getCd();
-					String sCorpID = opt2.get().getCd();
-					String sEncodingAESKey = opt3.get().getCd();
-					
-					if("GET".equals(method)) {
-						String sVerifyMsgSig = request.getParameter("msg_signature");
-						String sVerifyTimeStamp = request.getParameter("timestamp");
-						String sVerifyNonce = request.getParameter("nonce");
-						String sVerifyEchoStr = request.getParameter("echostr");
+		if (!opt0.isPresent() || !"Y".equals(opt0.get().getCd())) {
+			return result;
+		}
 
-						try {
-							WXBizMsgCrypt wxcpt = new WXBizMsgCrypt(sToken, sEncodingAESKey, sCorpID);
-							result = wxcpt.VerifyURL(sVerifyMsgSig, sVerifyTimeStamp, sVerifyNonce, sVerifyEchoStr);
-						} catch (AesException e) {
-							e.printStackTrace();
-						}
-					}
-					else if("POST".equals(method)) {
-						String sReqMsgSig = request.getParameter("msg_signature");
-						String sReqTimeStamp = request.getParameter("timestamp");
-						String sReqNonce = request.getParameter("nonce");
-						String sReqData = body;
-						try {
-							WXBizMsgCrypt wxcpt = new WXBizMsgCrypt(sToken, sEncodingAESKey, sCorpID);
-							String sMsg = wxcpt.DecryptMsg(sReqMsgSig, sReqTimeStamp, sReqNonce, sReqData);
-							
-							DocumentBuilder db = DocumentBuilderFactory.newInstance().newDocumentBuilder();
-							StringReader sr = new StringReader(sMsg);
-							Document document = db.parse(new InputSource(sr));
+		Optional<TaMasterCd> opt1 = tmc.findById("WX_CALLBACK_TOKEN");
+		Optional<TaMasterCd> opt2 = tmc.findById("WX_CORPID");
+		Optional<TaMasterCd> opt3 = tmc.findById("WX_CALLBACK_AESKEY");
+		if (!opt1.isPresent() || !opt2.isPresent() || !opt3.isPresent()) {
+			return result;
+		}
 
-							Element root = document.getDocumentElement();
-							NodeList nodelist1 = root.getElementsByTagName("FromUserName");
-							String sender = nodelist1.item(0).getTextContent();
-							
-							NodeList nodelist2 = root.getElementsByTagName("Content");
-							String content = nodelist2.item(0).getTextContent();
-							
-							//check if have key_ty USER_RESPONSE in DB, if no, there is no login request, if yes, update the user response in db
-							Optional<TaMasterCd> opt4 = tmc.findById("USER_RESPONSE");
-							if(opt4.isPresent()) {
-								TaMasterCd enti = opt4.get();
-								content = content.trim().toUpperCase();
-								enti.setCd(content);
-								enti.setDecode(sender);
-								tmc.saveAndFlush(enti);
-							}
-							else {
-								System.out.println("ignore the msg");
-							}
-							
-						} catch (Exception e) {
-							e.printStackTrace();
-						}
-						result = "ok";
-					}
-					else {
-						System.out.println("Not support method:"+ method);
-						result = "Not support method:"+ method;
+		String sToken = crypto.decrypt(opt1.get().getCd());
+		String sCorpID = opt2.get().getCd();
+		String sEncodingAESKey = crypto.decrypt(opt3.get().getCd());
+
+		if ("GET".equals(method)) {
+			String sVerifyMsgSig = request.getParameter("msg_signature");
+			String sVerifyTimeStamp = request.getParameter("timestamp");
+			String sVerifyNonce = request.getParameter("nonce");
+			String sVerifyEchoStr = request.getParameter("echostr");
+			try {
+				WXBizMsgCrypt wxcpt = new WXBizMsgCrypt(sToken, sEncodingAESKey, sCorpID);
+				result = wxcpt.VerifyURL(sVerifyMsgSig, sVerifyTimeStamp, sVerifyNonce, sVerifyEchoStr);
+			} catch (AesException e) {
+				result = "";
+			}
+		} else if ("POST".equals(method)) {
+			String sReqMsgSig = request.getParameter("msg_signature");
+			String sReqTimeStamp = request.getParameter("timestamp");
+			String sReqNonce = request.getParameter("nonce");
+			try {
+				WXBizMsgCrypt wxcpt = new WXBizMsgCrypt(sToken, sEncodingAESKey, sCorpID);
+				String sMsg = wxcpt.DecryptMsg(sReqMsgSig, sReqTimeStamp, sReqNonce, body);
+
+				DocumentBuilder db = newSecureDocumentBuilder();
+				Document document = db.parse(new InputSource(new StringReader(sMsg)));
+
+				Element root = document.getDocumentElement();
+				NodeList nodelist1 = root.getElementsByTagName("FromUserName");
+				NodeList nodelist2 = root.getElementsByTagName("Content");
+				if (nodelist1.getLength() > 0 && nodelist2.getLength() > 0) {
+					String sender = nodelist1.item(0).getTextContent();
+					String content = nodelist2.item(0).getTextContent();
+					if (isAuthorizedApprover(sender)) {
+						approvalService.resolveReply(content);
 					}
 				}
-				else {
-					System.out.println("No callback config, ignore it");
-				}
+			} catch (Exception e) {
+				// Ignore invalid callback payload without leaking stack traces.
 			}
-			else {
-				System.out.println("wx login verify indicator is not Y");
-			}
+			result = "ok";
+		} else {
+			result = "Method not supported";
 		}
-		else {
-			System.out.println("No wx login verify");
-		}
-		
+
 		return result;
+	}
+
+	private boolean isAuthorizedApprover(String sender) {
+		if (sender == null || sender.trim().isEmpty()) {
+			return false;
+		}
+		Optional<TaMasterCd> opt = tmc.findById("WX_APPROVER_IDS");
+		if (!opt.isPresent() || opt.get().getCd() == null || opt.get().getCd().trim().isEmpty()) {
+			// Require explicit approver allowlist when configured; if unset, deny by default unless explicitly configured.
+			return false;
+		}
+		Set<String> allowed = new HashSet<String>();
+		for (String part : opt.get().getCd().split("[,|;\\s]+")) {
+			String trimmed = part.trim();
+			if (!trimmed.isEmpty()) {
+				allowed.add(trimmed);
+			}
+		}
+		return allowed.contains(sender.trim());
+	}
+
+	private DocumentBuilder newSecureDocumentBuilder() throws Exception {
+		DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+		dbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+		dbf.setFeature("http://xml.org/sax/features/external-general-entities", false);
+		dbf.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+		dbf.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+		dbf.setXIncludeAware(false);
+		dbf.setExpandEntityReferences(false);
+		return dbf.newDocumentBuilder();
 	}
 }

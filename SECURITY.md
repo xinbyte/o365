@@ -44,7 +44,14 @@ beyond the application's own authorization checks.
 - Set a strong `TLS_KEY_STORE_PASSWORD` before enabling native TLS.
 - Complete first-time setup on an empty database in a controlled network.
 - Back up `/data` and protect it as sensitive data. Tenant client secrets,
-  Cloudflare keys, and WeChat secrets are stored in the local database.
+  Cloudflare keys, and WeChat secrets are stored with envelope encryption in
+  the local database. The data-encryption key is wrapped by administrator
+  passwords, so back up the database and keep at least one administrator
+  password recoverable; losing every administrator password makes encrypted
+  data unrecoverable.
+- The vault is locked after every restart. An administrator with a wrapped DEK
+  must sign in before Graph operations, scheduled reports, or secret reads can
+  run.
 - Use a dedicated Microsoft Entra application with the least permissions
   your workflows require. Do not reuse a personal or unrelated app.
 - Review audit logs and rotate tenant credentials on a schedule.

@@ -597,7 +597,7 @@ export function usePlatformUsers(enabled = true) {
     return result.data
   }, [refresh])
 
-  const updateUser = useCallback(async (seqNo: number, body: { role?: PlatformUser['role']; enabled?: boolean }) => {
+  const updateUser = useCallback(async (seqNo: number, body: { role?: PlatformUser['role']; enabled?: boolean; password?: string }) => {
     if (!IS_BACKEND) return null
     const result = await apiPatch<{ data: PlatformUser }>(`/platform/users/${seqNo}`, body)
     await refresh()

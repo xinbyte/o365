@@ -10,6 +10,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -18,6 +19,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.authentication.WebAuthenticationDetails;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
@@ -28,7 +30,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import hqr.o365.config.RateLimitService;
+import hqr.o365.config.SecretCryptoService;
+import hqr.o365.config.SecretMigrationRunner;
 import hqr.o365.config.StepUpFilter;
+import hqr.o365.config.VaultLockedException;
 import hqr.o365.dao.TaUserRepo;
 import hqr.o365.domain.TaUser;
 import hqr.o365.service.GetGlobalInd;
@@ -53,12 +58,25 @@ public class ApiAuthController {
     @Autowired
     private RegUser regUser;
 
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private SecretCryptoService crypto;
+
+    @Autowired
+    private SecretMigrationRunner migrationRunner;
+
+    @Value("${app.security.trust-forwarded-headers:false}")
+    private boolean trustForwardedHeaders;
+
     private final SecurityContextRepository contextRepository = new HttpSessionSecurityContextRepository();
 
     @GetMapping("/setup")
     public Map<String, Object> setupStatus() {
         Map<String, Object> data = new LinkedHashMap<String, Object>();
         data.put("available", setupAvailable());
+        data.put("vaultUnlocked", crypto.isUnlocked());
         return Collections.singletonMap("data", data);
     }
 
@@ -74,18 +92,28 @@ public class ApiAuthController {
         }
         String username = trim(body.get("username"));
         String password = body.get("password");
-        if (username.isEmpty() || password == null || password.length() < 8) {
-            return ResponseEntity.badRequest().body(error("INVALID_REQUEST", "username and a password of at least 8 characters are required"));
+        if (username.isEmpty() || password == null || password.isEmpty()) {
+            return ResponseEntity.badRequest().body(error("INVALID_REQUEST", "username and password are required"));
         }
         if (userRepo.findByUserId(username) != null) {
             return ResponseEntity.status(409).body(error("USERNAME_TAKEN", "Username already exists"));
+        }
+        if (migrationRunner.hasEncryptedData()) {
+            return ResponseEntity.status(409).body(error("ENCRYPTED_DATA_EXISTS",
+                    "Encrypted data exists but no administrator key is available. Restore the database backup and administrator credentials."));
         }
         TaUser user = new TaUser();
         user.setUserId(username);
         user.setPasswd(password);
         user.setRole("ADMIN");
         user.setEnabled(true);
-        regUser.save(user);
+        user.setWrappedDek(crypto.initializeAndWrap(password));
+        try {
+            regUser.save(user);
+        } catch (RuntimeException ex) {
+            crypto.lock();
+            throw ex;
+        }
         return ResponseEntity.ok(Collections.singletonMap("data", Collections.singletonMap("ok", true)));
     }
 
@@ -117,6 +145,43 @@ public class ApiAuthController {
         } catch (AuthenticationException ex) {
             return ResponseEntity.status(401).body(error("INVALID_CREDENTIALS", "Invalid username or password"));
         }
+    }
+
+    @PostMapping("/password")
+    public ResponseEntity<Map<String, Object>> changePassword(@RequestBody Map<String, String> body) {
+        Authentication current = SecurityContextHolder.getContext().getAuthentication();
+        if (current == null || current instanceof AnonymousAuthenticationToken) {
+            return ResponseEntity.status(401).body(error("UNAUTHORIZED", "Authentication required"));
+        }
+        String currentPassword = body.get("currentPassword");
+        String newPassword = body.get("newPassword");
+        if (currentPassword == null || currentPassword.isEmpty()
+                || newPassword == null || newPassword.isEmpty()) {
+            return ResponseEntity.badRequest().body(error("INVALID_REQUEST",
+                    "currentPassword and newPassword are required"));
+        }
+        if (!rateLimitService.allow("change-pwd:" + current.getName(), 5, 5 * 60 * 1000L)) {
+            return ResponseEntity.status(429).body(error("RATE_LIMITED", "Too many password change attempts. Try again later."));
+        }
+        TaUser dbUser = userRepo.findByUserId(current.getName());
+        if (dbUser == null || dbUser.getPasswd() == null
+                || !passwordEncoder.matches(currentPassword, dbUser.getPasswd())) {
+            return ResponseEntity.status(401).body(error("INVALID_CREDENTIALS", "Current password is incorrect"));
+        }
+        boolean isAdmin = isAdminRole(dbUser.getRole());
+        if (isAdmin && dbUser.getWrappedDek() != null && !dbUser.getWrappedDek().isEmpty()) {
+            dbUser.setWrappedDek(crypto.rewrapDek(dbUser.getWrappedDek(), currentPassword, newPassword));
+        } else if (isAdmin) {
+            if (!crypto.isUnlocked()) {
+                throw new VaultLockedException("An administrator with a wrapped DEK must unlock the vault before changing this password");
+            }
+            dbUser.setWrappedDek(crypto.wrapCurrentDek(newPassword));
+        } else {
+            dbUser.setWrappedDek(null);
+        }
+        dbUser.setPasswd(passwordEncoder.encode(newPassword));
+        userRepo.save(dbUser);
+        return ResponseEntity.ok(Collections.singletonMap("data", Collections.singletonMap("ok", true)));
     }
 
     @GetMapping("/me")
@@ -160,6 +225,10 @@ public class ApiAuthController {
         return Collections.singletonMap("data", Collections.singletonMap("ok", true));
     }
 
+    private boolean isAdminRole(String role) {
+        return role == null || role.trim().isEmpty() || "ADMIN".equalsIgnoreCase(role.trim());
+    }
+
     private Map<String, Object> user(Authentication authentication) {
         Map<String, Object> user = new LinkedHashMap<String, Object>();
         user.put("username", authentication.getName());
@@ -172,6 +241,7 @@ public class ApiAuthController {
         }
         user.put("role", role);
         user.put("capabilities", capabilities(role));
+        user.put("vaultUnlocked", crypto.isUnlocked());
         return user;
     }
 
@@ -207,15 +277,14 @@ public class ApiAuthController {
     }
 
     private String clientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.trim().isEmpty()) {
-            // The closest trusted proxy appends the address it received. Taking
-            // the last value avoids letting a client spoof the first value to
-            // bypass login/setup/step-up rate limits.
-            String[] parts = forwarded.split(",");
-            for (int i = parts.length - 1; i >= 0; i--) {
-                String value = parts[i].trim();
-                if (!value.isEmpty()) return value;
+        if (trustForwardedHeaders) {
+            String forwarded = request.getHeader("X-Forwarded-For");
+            if (forwarded != null && !forwarded.trim().isEmpty()) {
+                String[] parts = forwarded.split(",");
+                for (int i = parts.length - 1; i >= 0; i--) {
+                    String value = parts[i].trim();
+                    if (!value.isEmpty()) return value;
+                }
             }
         }
         return request.getRemoteAddr() == null ? "unknown" : request.getRemoteAddr();

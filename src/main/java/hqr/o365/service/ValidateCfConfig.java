@@ -18,6 +18,7 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 
+import hqr.o365.config.SecretCryptoService;
 import hqr.o365.dao.TaMasterCdRepo;
 import hqr.o365.domain.TaMasterCd;
 
@@ -26,6 +27,9 @@ public class ValidateCfConfig {
 	
 	@Autowired
 	private TaMasterCdRepo tmc;
+
+	@Autowired
+	private SecretCryptoService crypto;
 	
 	private RestTemplate restTemplate;
 	
@@ -57,8 +61,8 @@ public class ValidateCfConfig {
 			TaMasterCd en2 = opt2.get();
 			if(en1.getCd()!=null&&!"".equals(en1.getCd())&&en2.getCd()!=null&&!"".equals(en2.getCd())) {
 				initlRestTemplate();
-				String cfAuthEmail = en1.getCd();
-				String cfAuthKey = en2.getCd();
+				String cfAuthEmail = crypto.decrypt(en1.getCd());
+				String cfAuthKey = crypto.decrypt(en2.getCd());
 				
 				String endpoint = "https://api.cloudflare.com/client/v4/user";
 				HttpHeaders headers = new HttpHeaders();

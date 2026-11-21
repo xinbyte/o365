@@ -36,7 +36,9 @@ import hqr.o365.dao.TaTenantMetricRepo;
 import hqr.o365.domain.TaMasterCd;
 import hqr.o365.domain.TaOfficeInfo;
 import hqr.o365.domain.TaTenantMetric;
+import hqr.o365.config.SecretCryptoService;
 import hqr.o365.graph.GraphClient;
+import hqr.o365.graph.GraphInputValidator;
 import hqr.o365.graph.GraphException;
 import hqr.o365.graph.GraphTokenService;
 
@@ -47,6 +49,7 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
     @Autowired private TaMasterCdRepo masterRepo;
     @Autowired private TaTenantMetricRepo metricRepo;
     @Autowired private GraphClient graph;
+    @Autowired private SecretCryptoService crypto;
     @Autowired private GraphTokenService tokenService;
     @Autowired private TenantMetricHistoryService metricHistory;
 
@@ -326,7 +329,8 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
             patch.put("businessPhones", phoneList(body.get("businessPhones")));
         }
         if (!patch.isEmpty()) {
-            graph.patch(tenant, "/users/" + userId, patch);
+            String safeUserId = GraphInputValidator.validatePathSegment(userId, "userId");
+            graph.patch(tenant, "/users/" + safeUserId, patch);
         }
         if (body.get("role") != null) {
             String role = string(body.get("role"));
@@ -384,7 +388,8 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         roleCaches.remove(tenant.getTenantId());
         for (int attempt = 0; attempt < 4; attempt++) {
             try {
-                graph.delete(tenant, "/users/" + userId);
+                String safeUserId = GraphInputValidator.validatePathSegment(userId, "userId");
+                graph.delete(tenant, "/users/" + safeUserId);
                 return;
             } catch (GraphException ex) {
                 if (ex.getStatus() == 404) return;
@@ -447,13 +452,16 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         List<Map<String, Object>> addLicenses = new ArrayList<Map<String, Object>>();
         for (String skuId : add) {
             Map<String, Object> entry = new LinkedHashMap<String, Object>();
-            entry.put("skuId", skuId);
+            entry.put("skuId", GraphInputValidator.validateUuid(skuId, "skuId"));
             entry.put("disabledPlans", new ArrayList<String>());
             addLicenses.add(entry);
         }
+        List<String> safeRemove = new ArrayList<String>();
+        for (String skuId : remove) safeRemove.add(GraphInputValidator.validateUuid(skuId, "skuId"));
         payload.put("addLicenses", addLicenses);
-        payload.put("removeLicenses", remove);
-        graph.post(tenant, "/users/" + userId + "/assignLicense", payload);
+        payload.put("removeLicenses", safeRemove);
+        String safeUserId = GraphInputValidator.validatePathSegment(userId, "userId");
+        graph.post(tenant, "/users/" + safeUserId + "/assignLicense", payload);
         return Collections.singletonMap("data", Collections.singletonMap("ok", true));
     }
 
@@ -485,20 +493,22 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
     @Override
     public Map<String, Object> addDomain(int seqNo, String domain) {
         TaOfficeInfo tenant = tenant(seqNo);
+        String safeDomain = GraphInputValidator.validateDomain(domain);
         Map<String, Object> payload = new LinkedHashMap<String, Object>();
-        payload.put("id", domain);
+        payload.put("id", safeDomain);
         graph.post(tenant, "/domains", payload);
         Map<String, Object> data = new LinkedHashMap<String, Object>();
-        data.put("domain", domain);
+        data.put("domain", safeDomain);
         data.put("status", "Unverified");
-        data.put("dns", dnsRecord(tenant, domain));
+        data.put("dns", dnsRecord(tenant, safeDomain));
         return Collections.singletonMap("data", data);
     }
 
     @Override
     public Map<String, Object> verifyDomain(int seqNo, String domain) {
         TaOfficeInfo tenant = tenant(seqNo);
-        graph.post(tenant, "/domains/" + domain + "/verify", new LinkedHashMap<String, Object>());
+        String safeDomain = GraphInputValidator.validateDomain(domain);
+        graph.post(tenant, "/domains/" + safeDomain + "/verify", new LinkedHashMap<String, Object>());
         Map<String, Object> data = new LinkedHashMap<String, Object>();
         data.put("domain", domain);
         data.put("status", "Verified");
@@ -508,7 +518,8 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
     @Override
     public void deleteDomain(int seqNo, String domain) {
         TaOfficeInfo tenant = tenant(seqNo);
-        graph.post(tenant, "/domains/" + domain + "/forceDelete", new LinkedHashMap<String, Object>());
+        String safeDomain = GraphInputValidator.validateDomain(domain);
+        graph.post(tenant, "/domains/" + safeDomain + "/forceDelete", new LinkedHashMap<String, Object>());
     }
 
     @Override
@@ -519,7 +530,7 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         for (int i = 1; i <= 20; i++) {
             Optional<TaMasterCd> opt = masterRepo.findById("SEARCH_ROLE_" + i);
             if (!opt.isPresent()) continue;
-            String roleId = opt.get().getCd();
+            String roleId = GraphInputValidator.validateUuid(opt.get().getCd(), "roleId");
             String roleName = opt.get().getDecode();
             Map<String, String> query = new LinkedHashMap<String, String>();
             query.put("$select", "id,displayName,userPrincipalName,accountEnabled,usageLocation");
@@ -696,23 +707,31 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
 
     private String roleIdFor(String role) {
         if (role == null || role.isEmpty() || "—".equals(role)) return DEFAULT_ROLE;
-        if (role.matches("[0-9a-fA-F-]{36}")) return role;
-        if ("Global Administrator".equalsIgnoreCase(role)) return config("DEFAULT_ADMIN_ROLE_ID", DEFAULT_ROLE);
+        if (role.matches("[0-9a-fA-F-]{36}")) return GraphInputValidator.validateUuid(role, "roleId");
+        if ("Global Administrator".equalsIgnoreCase(role)) {
+            return GraphInputValidator.validateUuid(config("DEFAULT_ADMIN_ROLE_ID", DEFAULT_ROLE), "roleId");
+        }
         for (int i = 1; i <= 20; i++) {
             Optional<TaMasterCd> opt = masterRepo.findById("SEARCH_ROLE_" + i);
-            if (opt.isPresent() && role.equalsIgnoreCase(opt.get().getDecode())) return opt.get().getCd();
+            if (opt.isPresent() && role.equalsIgnoreCase(opt.get().getDecode())) {
+                return GraphInputValidator.validateUuid(opt.get().getCd(), "roleId");
+            }
         }
         throw new GraphException(400, "ROLE_NOT_CONFIGURED", "Administrator role is not configured: " + role);
     }
 
     private void clearConfiguredRoles(TaOfficeInfo tenant, String userId) {
+        String safeUserId = GraphInputValidator.validatePathSegment(userId, "userId");
         List<String> roleIds = new ArrayList<String>();
-        roleIds.add(config("DEFAULT_ADMIN_ROLE_ID", DEFAULT_ROLE));
+        roleIds.add(GraphInputValidator.validateUuid(config("DEFAULT_ADMIN_ROLE_ID", DEFAULT_ROLE), "roleId"));
         for (int i = 1; i <= 20; i++) {
             Optional<TaMasterCd> opt = masterRepo.findById("SEARCH_ROLE_" + i);
-            if (opt.isPresent() && !roleIds.contains(opt.get().getCd())) roleIds.add(opt.get().getCd());
+            if (opt.isPresent()) {
+                String roleId = GraphInputValidator.validateUuid(opt.get().getCd(), "roleId");
+                if (!roleIds.contains(roleId)) roleIds.add(roleId);
+            }
         }
-        for (String roleId : roleIds) removeRole(tenant, userId, roleId);
+        for (String roleId : roleIds) removeRole(tenant, safeUserId, roleId);
     }
 
     @Override
@@ -772,7 +791,7 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
                 known = false;
                 error = "Service principal not found for the configured application";
             } else {
-                String appSpId = appSp.path("id").asText();
+                String appSpId = GraphInputValidator.validateUuid(appSp.path("id").asText(), "servicePrincipalId");
                 Set<String> appRoleGrants = new HashSet<String>();
                 Map<String, String> assignmentQuery = new LinkedHashMap<String, String>();
                 assignmentQuery.put("$select", "resourceId,appRoleId");
@@ -854,8 +873,9 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
 
     private JsonNode findServicePrincipal(TaOfficeInfo tenant, String appId, String select) {
         if (appId == null || appId.isEmpty()) return null;
+        String safeAppId = GraphInputValidator.validateUuid(appId, "appId");
         Map<String, String> query = new LinkedHashMap<String, String>();
-        query.put("$filter", "appId eq '" + appId + "'");
+        query.put("$filter", "appId eq '" + safeAppId + "'");
         query.put("$select", select);
         JsonNode response = graph.get(tenant, "/servicePrincipals", query, true);
         JsonNode value = response.path("value");
@@ -864,12 +884,13 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
     }
 
     private String applicationObjectId(TaOfficeInfo tenant, String appId) {
+        String safeAppId = GraphInputValidator.validateUuid(appId, "appId");
         Map<String, String> query = new LinkedHashMap<String, String>();
         query.put("$select", "id,appId");
         JsonNode apps = graph.get(tenant, "/applications", query, false);
         for (JsonNode app : apps.path("value")) {
-            if (appId.equalsIgnoreCase(app.path("appId").asText())) {
-                return app.path("id").asText();
+            if (safeAppId.equalsIgnoreCase(app.path("appId").asText())) {
+                return GraphInputValidator.validateUuid(app.path("id").asText(), "objectId");
             }
         }
         throw new GraphException(404, "APP_NOT_FOUND", "Application not found in this tenant");
@@ -882,8 +903,8 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         Map<String, Object> payload = new LinkedHashMap<String, Object>();
         payload.put("displayName", displayName);
         JsonNode created = graph.post(tenant, "/applications", payload);
-        String objectId = created.path("id").asText();
-        String appId = created.path("appId").asText();
+        String objectId = GraphInputValidator.validateUuid(created.path("id").asText(), "objectId");
+        String appId = GraphInputValidator.validateUuid(created.path("appId").asText(), "appId");
         Map<String, Object> credential = new LinkedHashMap<String, Object>();
         credential.put("displayName", "o365-initial-" + System.currentTimeMillis());
         credential.put("endDateTime", "2099-12-31T06:30:23.9074306Z");
@@ -907,7 +928,8 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
             throw new GraphException(400, "CONFIGURED_APP_PROTECTED", "The configured tenant application cannot be deleted");
         }
         String objectId = applicationObjectId(tenant, appId);
-        graph.delete(tenant, "/applications/" + objectId);
+        String safeObjectId = GraphInputValidator.validatePathSegment(objectId, "objectId");
+        graph.delete(tenant, "/applications/" + safeObjectId);
     }
 
     @Override
@@ -919,13 +941,14 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         String objectId = applicationObjectId(tenant, appId);
         Map<String, Object> payload = new LinkedHashMap<String, Object>();
         payload.put("keyId", keyId);
-        graph.post(tenant, "/applications/" + objectId + "/removePassword", payload);
+        String safeObjectId = GraphInputValidator.validatePathSegment(objectId, "objectId");
+        graph.post(tenant, "/applications/" + safeObjectId + "/removePassword", payload);
     }
 
     @Override
     public Map<String, Object> addSecret(int seqNo, String appId, Map<String, Object> body) {
         TaOfficeInfo tenant = tenant(seqNo);
-        String objectId = applicationObjectId(tenant, appId);
+        String objectId = GraphInputValidator.validateUuid(applicationObjectId(tenant, appId), "objectId");
         Map<String, Object> credential = new LinkedHashMap<String, Object>();
         credential.put("displayName", string(body.get("displayName"), "o365-added-" + System.currentTimeMillis()));
         credential.put("endDateTime", string(body.get("endDateTime"), "2099-12-31T06:30:23.9074306Z"));
@@ -945,7 +968,7 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
     @Override
     public Map<String, Object> rotateSecret(int seqNo, String appId) {
         TaOfficeInfo tenant = tenant(seqNo);
-        String objectId = applicationObjectId(tenant, appId);
+        String objectId = GraphInputValidator.validateUuid(applicationObjectId(tenant, appId), "objectId");
         Map<String, Object> credential = new LinkedHashMap<String, Object>();
         credential.put("displayName", "o365-" + System.currentTimeMillis());
         credential.put("endDateTime", "2099-12-31T06:30:23.9074306Z");
@@ -967,34 +990,41 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
     }
 
     private void assignLicenseToUser(TaOfficeInfo tenant, String userId, String skuId, List<String> remove) {
+        String safeUserId = GraphInputValidator.validatePathSegment(userId, "userId");
+        String safeSkuId = GraphInputValidator.validateUuid(skuId, "skuId");
         Map<String, Object> entry = new LinkedHashMap<String, Object>();
-        entry.put("skuId", skuId);
+        entry.put("skuId", safeSkuId);
         entry.put("disabledPlans", new ArrayList<String>());
         List<Map<String, Object>> add = new ArrayList<Map<String, Object>>();
         add.add(entry);
         Map<String, Object> payload = new LinkedHashMap<String, Object>();
         payload.put("addLicenses", add);
         payload.put("removeLicenses", remove == null ? new ArrayList<String>() : remove);
-        graph.post(tenant, "/users/" + userId + "/assignLicense", payload);
+        graph.post(tenant, "/users/" + safeUserId + "/assignLicense", payload);
     }
 
     private void addRole(TaOfficeInfo tenant, String userId, String roleId) {
+        String safeUserId = GraphInputValidator.validatePathSegment(userId, "userId");
+        String safeRoleId = GraphInputValidator.validateUuid(roleId, "roleId");
         Map<String, Object> payload = new LinkedHashMap<String, Object>();
-        payload.put("@odata.id", graphBaseUrl + "/directoryObjects/" + userId);
-        graph.post(tenant, "/directoryRoles/roleTemplateId=" + roleId + "/members/$ref", payload);
+        payload.put("@odata.id", graphBaseUrl + "/directoryObjects/" + safeUserId);
+        graph.post(tenant, "/directoryRoles/roleTemplateId=" + safeRoleId + "/members/$ref", payload);
     }
 
     private void removeRole(TaOfficeInfo tenant, String userId, String roleId) {
+        String safeUserId = GraphInputValidator.validatePathSegment(userId, "userId");
+        String safeRoleId = GraphInputValidator.validateUuid(roleId, "roleId");
         try {
-            graph.delete(tenant, "/directoryRoles/roleTemplateId=" + roleId + "/members/" + userId + "/$ref");
+            graph.delete(tenant, "/directoryRoles/roleTemplateId=" + safeRoleId + "/members/" + safeUserId + "/$ref");
         } catch (GraphException ex) {
             if (ex.getStatus() != 404) throw ex;
         }
     }
 
     private String dnsRecord(TaOfficeInfo tenant, String domain) {
+        String safeDomain = GraphInputValidator.validateDomain(domain);
         try {
-            JsonNode response = graph.get(tenant, "/domains/" + domain + "/verificationDnsRecords", null, false);
+            JsonNode response = graph.get(tenant, "/domains/" + safeDomain + "/verificationDnsRecords", null, false);
             for (JsonNode record : response.path("value")) {
                 if ("TXT".equalsIgnoreCase(record.path("recordType").asText())) {
                     return "TXT · " + record.path("text").asText();
@@ -1004,7 +1034,7 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
             // fall back to service configuration records
         }
         try {
-            JsonNode response = graph.get(tenant, "/domains/" + domain + "/serviceConfigurationRecords", null, false);
+            JsonNode response = graph.get(tenant, "/domains/" + safeDomain + "/serviceConfigurationRecords", null, false);
             for (JsonNode record : response.path("value")) {
                 String type = record.path("recordType").asText();
                 if ("MX".equalsIgnoreCase(type) && !record.path("mailExchange").asText("").isEmpty()) {
@@ -1021,8 +1051,8 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
     }
 
     private boolean cloudflareZone(String domain) {
-        String email = config("CF_AUTH_EMAIL", "");
-        String key = config("CF_AUTH_KEY", "");
+        String email = crypto.decrypt(config("CF_AUTH_EMAIL", ""));
+        String key = crypto.decrypt(config("CF_AUTH_KEY", ""));
         if (email.isEmpty() || key.isEmpty() || domain == null || domain.isEmpty()) return false;
         String[] parts = domain.split("\\.");
         String zone = parts.length >= 2 ? parts[parts.length - 2] + "." + parts[parts.length - 1] : domain;
@@ -1141,9 +1171,10 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
             Optional<TaMasterCd> opt = masterRepo.findById("SEARCH_ROLE_" + i);
             if (!opt.isPresent()) continue;
             try {
+                String roleId = GraphInputValidator.validateUuid(opt.get().getCd(), "roleId");
                 Map<String, String> query = new LinkedHashMap<String, String>();
                 query.put("$select", "id");
-                JsonNode response = graph.get(tenant, "/directoryRoles/roleTemplateId=" + opt.get().getCd() + "/members", query, false);
+                JsonNode response = graph.get(tenant, "/directoryRoles/roleTemplateId=" + roleId + "/members", query, false);
                 for (JsonNode user : response.path("value")) {
                     String id = user.path("id").asText();
                     String existing = roles.get(id);

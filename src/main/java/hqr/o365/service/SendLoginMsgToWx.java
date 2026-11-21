@@ -1,6 +1,7 @@
 package hqr.o365.service;
 
-import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,83 +12,114 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.util.UriComponentsBuilder;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 
+import hqr.o365.config.SecretCryptoService;
 import hqr.o365.dao.TaMasterCdRepo;
 import hqr.o365.domain.TaMasterCd;
 
 @Service
 public class SendLoginMsgToWx {
-	
-	private RestTemplate restTemplate = new RestTemplate();
-	
+
+	private final RestTemplate restTemplate = new RestTemplate();
+
 	@Autowired
 	private TaMasterCdRepo tmc;
-	
+
+	@Autowired
+	private SecretCryptoService crypto;
+
 	public boolean sendMsg(String remoteIP) {
+		return sendMsg("unknown", remoteIP, "");
+	}
+
+	public boolean hasApprovers() {
+		Optional<TaMasterCd> optApprovers = tmc.findById("WX_APPROVER_IDS");
+		return optApprovers.isPresent()
+				&& optApprovers.get().getCd() != null
+				&& !optApprovers.get().getCd().trim().isEmpty();
+	}
+
+	public boolean sendMsg(String username, String remoteIP, String challengeCode) {
 		boolean status = false;
-		
+		if (!hasApprovers()) {
+			// Never broadcast login-approval requests to the whole enterprise when
+			// the approver allowlist is missing; callers must fail closed.
+			return false;
+		}
+
 		String corpId = "";
 		String corpSecret = "";
 		String agentId = "";
-		
+
 		Optional<TaMasterCd> opt1 = tmc.findById("WX_CORPID");
 		Optional<TaMasterCd> opt2 = tmc.findById("WX_CORPSECRET");
 		Optional<TaMasterCd> opt3 = tmc.findById("WX_AGENTID");
-		if(opt1.isPresent()&&opt2.isPresent()&&opt3.isPresent()) {
+		if (opt1.isPresent() && opt2.isPresent() && opt3.isPresent()) {
 			corpId = opt1.get().getCd();
-			corpSecret = opt2.get().getCd();
+			corpSecret = crypto.decrypt(opt2.get().getCd());
 			agentId = opt3.get().getCd();
 		}
 
-		if(corpId!=null&&corpSecret!=null&&agentId!=null&&!"".equals(corpId)&&!"".equals(corpSecret)&&!"".equals(agentId)) {
-			String endpoint1 = "https://qyapi.weixin.qq.com/cgi-bin/gettoken?corpid="+corpId+"&corpsecret="+corpSecret;
-			HttpHeaders headers1 = new HttpHeaders();
-			String body1="";
-			HttpEntity<String> requestEntity1 = new HttpEntity<String>(body1, headers1);
+		if (corpId != null && corpSecret != null && agentId != null
+				&& !corpId.isEmpty() && !corpSecret.isEmpty() && !agentId.isEmpty()) {
+			String endpoint1 = UriComponentsBuilder.fromHttpUrl("https://qyapi.weixin.qq.com/cgi-bin/gettoken")
+					.queryParam("corpid", corpId)
+					.queryParam("corpsecret", corpSecret)
+					.toUriString();
 			try {
-				ResponseEntity<String> response1 = restTemplate.exchange(endpoint1, HttpMethod.GET, requestEntity1, String.class);
+				ResponseEntity<String> response1 = restTemplate.exchange(
+						endpoint1, HttpMethod.GET, new HttpEntity<String>("", new HttpHeaders()), String.class);
 				JSONObject jo = JSON.parseObject(response1.getBody());
-		    	String errcode = jo.get("errcode").toString();
-		    	if("0".equals(errcode)) {
-		    		String token = (String)jo.get("access_token");
-		    		
-					String endpoint2 = "https://qyapi.weixin.qq.com/cgi-bin/message/send?access_token="+token+"&debug=1";
+				String errcode = jo == null || jo.get("errcode") == null ? "" : jo.get("errcode").toString();
+				if ("0".equals(errcode)) {
+					String token = jo.getString("access_token");
+					String endpoint2 = UriComponentsBuilder.fromHttpUrl("https://qyapi.weixin.qq.com/cgi-bin/message/send")
+							.queryParam("access_token", token)
+							.toUriString();
+
+					String approvers = "";
+					Optional<TaMasterCd> optApprovers = tmc.findById("WX_APPROVER_IDS");
+					if (optApprovers.isPresent() && optApprovers.get().getCd() != null) {
+						approvers = optApprovers.get().getCd().trim().replace(",", "|");
+					}
+					if (approvers.isEmpty()) {
+						return false;
+					}
+
+					String codeHint = (challengeCode == null || challengeCode.isEmpty()) ? "Y" : ("Y " + challengeCode);
+					String content = "用户 " + username + " (IP: " + remoteIP
+							+ ") 请求登录 O365 管理系统，如批准请在 60 秒内回复 " + codeHint + "，否则请忽略或回复 N " + challengeCode;
+
+					Map<String, Object> textObj = new LinkedHashMap<String, Object>();
+					textObj.put("content", content);
+					Map<String, Object> payload = new LinkedHashMap<String, Object>();
+					payload.put("touser", approvers);
+					payload.put("msgtype", "text");
+					payload.put("agentid", Integer.parseInt(agentId.trim()));
+					payload.put("text", textObj);
+					payload.put("enable_duplicate_check", 1);
+					payload.put("duplicate_check_interval", 3);
+
 					HttpHeaders headers2 = new HttpHeaders();
 					headers2.setContentType(MediaType.APPLICATION_JSON);
-					String content = "用户(IP:"+remoteIP+")请求登录O365管理系统，如果批准请在60秒内回复Y，如果这不是你已知的登录请求那么可能你的密码已泄露，请忽略或回复N";
-					//agentId=1000002
-					String body2 = "{\"touser\": \"@all\",\"msgtype\" : \"text\",\"agentid\" : "+agentId+",\"text\" : {\"content\" : \""+content+"\"},\"enable_duplicate_check\" : 1, \"duplicate_check_interval\" : 3}";
+					ResponseEntity<String> response2 = restTemplate.exchange(
+							endpoint2, HttpMethod.POST, new HttpEntity<String>(JSON.toJSONString(payload), headers2), String.class);
 
-					HttpEntity<String> requestEntity2 = new HttpEntity<String>(body2, headers2);
-					ResponseEntity<String> response2 = restTemplate.exchange(endpoint2, HttpMethod.POST, requestEntity2, String.class);
-		    		
 					JSONObject jo2 = JSON.parseObject(response2.getBody());
-			    	String errcode2 = jo2.get("errcode").toString();
-			    	if("0".equals(errcode2)) {
-			    		//init the user reply keyty in DB
-			    		TaMasterCd enti = new TaMasterCd();
-			    		enti.setKeyTy("USER_RESPONSE");
-			    		enti.setLastUpdateId("o365");
-			    		enti.setLastUpdateDt(new Date());
-			    		tmc.saveAndFlush(enti);
-			    		
-			    		System.out.println("msg push to user successfully, wait 60s for user reply");
-			    		status = true;
-			    	}
-			    	else {
-			    		System.out.println("failed to push the msg "+jo2.get("errmsg"));
-			    	}
-		    	}
-			}
-			catch (Exception e) {
-				System.out.println("failed to push the msg2 "+e);
+					String errcode2 = jo2 == null || jo2.get("errcode") == null ? "" : jo2.get("errcode").toString();
+					if ("0".equals(errcode2)) {
+						status = true;
+					}
+				}
+			} catch (Exception e) {
+				System.out.println("Failed to push WeChat login approval message");
 			}
 		}
 
 		return status;
 	}
-	
 }

@@ -1,68 +1,64 @@
 package hqr.o365.service;
 
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestTemplate;
 
-import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONObject;
-
-import cn.hutool.core.util.URLUtil;
+import hqr.o365.config.VaultLockedException;
+import hqr.o365.domain.TaOfficeInfo;
+import hqr.o365.graph.GraphInputValidator;
+import hqr.o365.graph.GraphTokenService;
 
 /**
- * Exchanges application credentials for an app-only Microsoft Graph token.
+ * Thread-safe adapter for exchanging application credentials for an app-only
+ * Microsoft Graph token. Delegates to GraphTokenService and keeps legacy
+ * getAccessToken() calls isolated per thread so concurrent multi-tenant
+ * operations cannot bleed tokens across threads.
  */
-
 @Service
 public class ValidateAppInfo {
-	
-	private RestTemplate restTemplate = new RestTemplate();
-	
-	private String accessToken = "";
-	
+
+	@Autowired
+	private GraphTokenService graphTokenService;
+
+	private final ThreadLocal<String> accessToken = ThreadLocal.withInitial(() -> "");
+
 	public String getAccessToken() {
-		return accessToken;
+		String token = accessToken.get();
+		return token == null ? "" : token;
 	}
-	public void setAccessToken(String accessToken) {
-		this.accessToken = accessToken;
+
+	public void setAccessToken(String token) {
+		if (token == null || token.isEmpty()) {
+			accessToken.remove();
+		} else {
+			accessToken.set(token);
+		}
 	}
-	
-	@Value("${UA}")
-    private String ua;
+
+	public String fetchAccessToken(String tenantId, String appId, String secretId) {
+		String safeTenantId = GraphInputValidator.validateTenantId(tenantId);
+		TaOfficeInfo tenant = new TaOfficeInfo();
+		tenant.setTenantId(safeTenantId);
+		tenant.setAppId(appId);
+		tenant.setSecretId(secretId);
+		return graphTokenService.getToken(tenant);
+	}
 
 	public boolean checkAndGet(String tenantId, String appId, String secretId) {
-		boolean flag = false;
-		
-		String endpoint = "https://login.microsoftonline.com/" + tenantId + "/oauth2/v2.0/token";
-		HttpHeaders headers = new HttpHeaders();
-		headers.set(HttpHeaders.USER_AGENT, ua);
-		headers.setContentType(MediaType.APPLICATION_FORM_URLENCODED);
-		String json = "client_id="+URLUtil.encodeQuery(appId)+"&client_secret="+URLUtil.encodeQuery(secretId)+"&grant_type=client_credentials&scope=https://graph.microsoft.com/.default";
-		HttpEntity<String> requestEntity = new HttpEntity<String>(json, headers);
-
-		try{
-			ResponseEntity<String> response= restTemplate.postForEntity(endpoint, requestEntity, String.class);
-			if(response.getStatusCodeValue()==200) {
-				JSONObject jo = JSON.parseObject(response.getBody());
-				accessToken = jo.getString("access_token");
-				flag = true;
+		try {
+			String token = fetchAccessToken(tenantId, appId, secretId);
+			if (token != null && !token.isEmpty()) {
+				accessToken.set(token);
+				return true;
 			}
-			else {
-				System.out.println("failed:" + response.getBody());
-				accessToken = "";
-				flag = false;
-			}
+			accessToken.remove();
+			return false;
+		} catch (VaultLockedException e) {
+			accessToken.remove();
+			throw e;
 		} catch (Exception e) {
-			//e.printStackTrace();
-			accessToken = "";
-			flag = false;
+			accessToken.remove();
+			return false;
 		}
-		
-		return flag;
 	}
-	
 }

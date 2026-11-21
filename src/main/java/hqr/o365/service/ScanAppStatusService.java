@@ -31,6 +31,8 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 
 import cn.hutool.core.util.URLUtil;
+import hqr.o365.config.SecretCryptoService;
+import hqr.o365.config.VaultLockedException;
 import hqr.o365.dao.TaAppRptRepo;
 import hqr.o365.dao.TaMasterCdRepo;
 import hqr.o365.dao.TaOfficeInfoRepo;
@@ -57,6 +59,9 @@ public class ScanAppStatusService implements SchedulingConfigurer{
 	
 	@Autowired
 	private TaMasterCdRepo tmc;
+
+	@Autowired
+	private SecretCryptoService crypto;
 	
 	@Value("${UA}")
     private String ua;
@@ -72,6 +77,10 @@ public class ScanAppStatusService implements SchedulingConfigurer{
 	}
 
 	public void scan() {
+		if (!crypto.isUnlocked()) {
+			System.out.println("Encryption vault is locked; skipping scheduled report generation");
+			return;
+		}
 		Optional<TaMasterCd> cdd = tmc.findById("GEN_APP_RPT");
 		if(cdd.isPresent()) {
 			TaMasterCd cdl = cdd.get();
@@ -100,7 +109,11 @@ public class ScanAppStatusService implements SchedulingConfigurer{
 				}
 				catch (Exception e) {}
 				
-				execute("A");
+				try {
+					execute("A");
+				} catch (VaultLockedException ex) {
+					System.out.println("Encryption vault locked before report execution; skipping");
+				}
 			}
 			else {
 				System.out.println("Overall report is disabled");
@@ -110,6 +123,9 @@ public class ScanAppStatusService implements SchedulingConfigurer{
 	
 	@CacheEvict(value="cacheApprpt", allEntries = true)
 	public void execute(String type) {
+		if (!crypto.isUnlocked()) {
+			throw new VaultLockedException("Encryption vault is locked. An administrator must sign in to unlock it.");
+		}
 		//clean up the report table
 		tar.deleteAll();
 		tar.flush();

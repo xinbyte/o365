@@ -71,6 +71,7 @@ insert into ta_master_cd(key_ty,cd,decode,start_dt,end_dt,create_dt,last_update_
 insert into ta_master_cd(key_ty,cd,decode,start_dt,end_dt,create_dt,last_update_id,last_update_dt) values ('WX_CORPSECRET','','corp secret',current_timestamp,null,current_timestamp,'o365',current_timestamp);
 insert into ta_master_cd(key_ty,cd,decode,start_dt,end_dt,create_dt,last_update_id,last_update_dt) values ('WX_AGENTID','','corp agent id',current_timestamp,null,current_timestamp,'o365',current_timestamp);
 insert into ta_master_cd(key_ty,cd,decode,start_dt,end_dt,create_dt,last_update_id,last_update_dt) values ('WX_CALLBACK_AESKEY','','callback aeskey',current_timestamp,null,current_timestamp,'o365',current_timestamp);
+insert into ta_master_cd(key_ty,cd,decode,start_dt,end_dt,create_dt,last_update_id,last_update_dt) values ('WX_APPROVER_IDS','','允许审批微信登录的企业微信UserID列表(逗号分隔)',current_timestamp,null,current_timestamp,'o365',current_timestamp);
 
 --CF info
 insert into ta_master_cd(key_ty,cd,decode,start_dt,end_dt,create_dt,last_update_id,last_update_dt) values ('CF_AUTH_EMAIL','','注册在CF的邮件',current_timestamp,null,current_timestamp,'o365',current_timestamp);

@@ -19,5 +19,9 @@ public interface TaOfficeInfoRepo extends JpaRepository<TaOfficeInfo, Integer> {
 	void updateAllNo();
 	
 	List<TaOfficeInfo> findBySelected(String selected);
+
+	@Query(value = "select * from ta_office_info where secret_id is not null "
+			+ "and secret_id <> '' and secret_id not like 'enc:v1:%'", nativeQuery = true)
+	List<TaOfficeInfo> findPlaintextSecrets();
 	
 }

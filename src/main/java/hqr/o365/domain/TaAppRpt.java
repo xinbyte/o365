@@ -2,10 +2,14 @@ package hqr.o365.domain;
 
 import java.util.Date;
 
+import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+
+import hqr.o365.config.EncryptedStringConverter;
 
 @Entity
 public class TaAppRpt {
@@ -14,6 +18,8 @@ public class TaAppRpt {
 	private int seqNo;
 	private String tenantId;
 	private String appId;
+	@Column(length = 1024)
+	@Convert(converter = EncryptedStringConverter.class)
 	private String secretId;
 	private String remarks;
 	private Date rptDt;

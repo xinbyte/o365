@@ -15,7 +15,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * Rejects cross-site browser writes to the session-authenticated API.
- * SameSite=Lax is also applied to the session cookie by TomcatSameSiteConfig.
+ * Validates exact scheme, host, and normalized port against the resolved request
+ * origin without trusting raw X-Forwarded-Host headers directly.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 20)
@@ -61,28 +62,45 @@ public class SameOriginFilter extends OncePerRequestFilter {
 
     private boolean matchesRequest(String value, HttpServletRequest request) {
         try {
-            URI uri = URI.create(value);
-            String host = uri.getHost();
-            if (host == null) return false;
-            String requestHost = request.getHeader("X-Forwarded-Host");
-            if (requestHost == null || requestHost.trim().isEmpty()) {
-                requestHost = request.getHeader("Host");
+            if ("null".equalsIgnoreCase(value.trim())) {
+                return false;
             }
-            if (requestHost == null || requestHost.trim().isEmpty()) return false;
-            String expectedHost = requestHost.trim();
-            int expectedPort = -1;
-            int colon = expectedHost.lastIndexOf(':');
-            if (colon > 0 && expectedHost.indexOf(']') < colon) {
-                expectedPort = Integer.parseInt(expectedHost.substring(colon + 1));
-                expectedHost = expectedHost.substring(0, colon);
+            URI uri = URI.create(value.trim());
+            String originScheme = uri.getScheme();
+            String originHost = uri.getHost();
+            if (originScheme == null || originHost == null) {
+                return false;
             }
-            if (!host.equalsIgnoreCase(expectedHost)) return false;
-            int originPort = uri.getPort();
-            if (originPort == -1 || expectedPort == -1) return true;
+            String expectedScheme = request.getScheme();
+            String expectedHost = request.getServerName();
+            if (expectedScheme == null || expectedHost == null) {
+                return false;
+            }
+            if (!originScheme.equalsIgnoreCase(expectedScheme)) {
+                return false;
+            }
+            if (!originHost.equalsIgnoreCase(expectedHost)) {
+                return false;
+            }
+            int originPort = normalizePort(originScheme, uri.getPort());
+            int expectedPort = normalizePort(expectedScheme, request.getServerPort());
             return originPort == expectedPort;
         } catch (Exception ignored) {
             return false;
         }
+    }
+
+    private int normalizePort(String scheme, int port) {
+        if (port > 0) {
+            return port;
+        }
+        if ("https".equalsIgnoreCase(scheme)) {
+            return 443;
+        }
+        if ("http".equalsIgnoreCase(scheme)) {
+            return 80;
+        }
+        return -1;
     }
 
     private void reject(HttpServletResponse response) throws IOException {

@@ -34,6 +34,7 @@ public class StepUpFilter extends OncePerRequestFilter {
     private static final Pattern USER_WRITE = Pattern.compile("^/api/v1/tenants/\\d+/users/.+$");
     private static final Pattern LICENSE_ASSIGN = Pattern.compile("^/api/v1/tenants/\\d+/licenses/assign$");
     private static final Pattern JOB_SUBMIT = Pattern.compile("^/api/v1/tenants/\\d+/jobs$");
+    private static final Pattern JOB_RETRY = Pattern.compile("^/api/v1/jobs/[^/]+/retry$");
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -70,6 +71,7 @@ public class StepUpFilter extends OncePerRequestFilter {
         if (("PATCH".equals(method) || "DELETE".equals(method)) && USER_WRITE.matcher(uri).matches()) return true;
         if ("POST".equals(method) && LICENSE_ASSIGN.matcher(uri).matches()) return true;
         if ("POST".equals(method) && JOB_SUBMIT.matcher(uri).matches()) return true;
+        if ("POST".equals(method) && JOB_RETRY.matcher(uri).matches()) return true;
         return false;
     }
 

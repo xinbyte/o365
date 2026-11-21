@@ -19,7 +19,8 @@
 
 - 默认只适合个人、内网或受控环境使用；生产环境应放在 HTTPS 反向代理后，并限制来源 IP。
 - 项目不实现 MFA、条件访问、用户风险策略或邀请邮件发送。
-- 租户 Client Secret、企业微信 Secret 和 Cloudflare Key 会保存在本地数据库中；请保护 `/data` 卷和备份。
+- 租户 Client Secret、企业微信 Secret 和 Cloudflare Key 使用 envelope encryption 保存在本地数据库：随机 DEK 加密数据，DEK 由管理员密码包裹。请保护 `/data` 卷、备份和管理员密码。
+- 加密库重启后处于锁定状态，必须由已持有包裹密钥的管理员登录解锁；管理员密码丢失且没有其他管理员时，已加密数据无法恢复。
 - 首次初始化只应在空库、受控网络中完成。创建第一个管理员后，确认 `GLOBAL_REG` 已变为 `N`。
 - 不要把真实租户密钥、企业微信凭据或 Cloudflare Token 写进 issue、日志、截图或提交。
 - 安全问题和部署限制见 [SECURITY.md](SECURITY.md)。
@@ -44,8 +45,10 @@ docker compose -f deploy/docker-compose.yml up -d
 | 配置 | 默认值 | 说明 |
 |---|---|---|
 | `image` | `xinb/o365:latest` | 使用自己的镜像或版本 tag 时修改 |
-| `ports` | `"18081:9527"` | 修改对外端口 |
+| `ports` | `"18081:9527"` | 修改对外端口；默认绑定所有网卡 |
 | `SESSION_COOKIE_SECURE` | `"false"` | 外部 Nginx HTTPS 时改为 `"true"` |
+| `FORWARD_HEADERS_STRATEGY` | `"framework"` | 反向代理终止 TLS 时使用；直接运行时可设为 `"none"` |
+| `TRUST_FORWARDED_HEADERS` | `"true"` | 仅在后端位于可信反向代理后时启用 |
 
 HTTPS、反向代理、原生 TLS、数据备份和运行参数见[部署与 HTTPS](docs/https-deployment.md)。
 

@@ -35,6 +35,8 @@ docker compose -f deploy/docker-compose.yml config
 - 首次初始化完成后确认 `GLOBAL_REG=N`。
 - 新建 Microsoft 365 用户必须提供独立密码，不再使用共享默认密码。
 - 开启 TLS 时必须设置 `TLS_KEY_STORE_PASSWORD`，不能使用固定默认值。
+- 备份数据库时必须同时确认至少一个管理员密码可用；DEK 由管理员密码包裹，全部密码丢失后已加密数据不可恢复。
+- 启用企业微信登录审批前必须填写 `WX_APPROVER_IDS`；空审批人会拒绝登录，不再广播给全员。
 
 ## 3. 部署检查
 

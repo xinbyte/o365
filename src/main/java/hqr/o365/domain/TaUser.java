@@ -1,5 +1,6 @@
 package hqr.o365.domain;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -17,6 +18,9 @@ public class TaUser {
 	private String passwd;
 	private String role = "ADMIN";
 	private Boolean enabled = true;
+	@Column(length = 512)
+	private String wrappedDek;
+
 	public int getSeqNo() {
 		return seqNo;
 	}
@@ -46,5 +50,11 @@ public class TaUser {
 	}
 	public void setEnabled(Boolean enabled) {
 		this.enabled = enabled;
+	}
+	public String getWrappedDek() {
+		return wrappedDek;
+	}
+	public void setWrappedDek(String wrappedDek) {
+		this.wrappedDek = wrappedDek;
 	}
 }

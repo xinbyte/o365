@@ -73,7 +73,8 @@ server {
     proxy_http_version 1.1;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-Host $host;
-    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Port 443;
+    proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header X-Forwarded-Proto https;
   }
 }
@@ -95,13 +96,16 @@ o365.example.com {
 
 ### 关键点
 
-- 后端已配置：
+- Compose 默认已配置：
 
-```properties
-server.forward-headers-strategy=framework
+```yaml
+FORWARD_HEADERS_STRATEGY: "framework"
+TRUST_FORWARDED_HEADERS: "true"
 ```
 
-这样 `request.isSecure()`、重定向和 HSTS 会按原始 HTTPS 请求处理。
+这样 `request.isSecure()`、重定向、HSTS 和 `SameOriginFilter` 的 origin 校验都会按原始 HTTPS 请求处理。
+- 反向代理必须覆盖（不是追加）这些头；Nginx 示例已包含 `X-Forwarded-Port 443`。缺少 `X-Forwarded-Port` 时，某些代理组合可能让后端仍看到容器端口，从而让写请求返回 `403 ORIGIN_REJECTED`。
+- 如果应用直接暴露 HTTP，不经过反向代理，请把 `FORWARD_HEADERS_STRATEGY` 设为 `"none"`、`TRUST_FORWARDED_HEADERS` 设为 `"false"`，避免伪造头影响来源 IP 和限流。
 - Session Cookie 通过 Tomcat CookieProcessor 设置 `SameSite=Lax`。
 - Session Cookie 的 `Secure` 标记由应用显式控制。默认 `SESSION_COOKIE_SECURE=false`；通过外部 Nginx HTTPS 部署时改为 `"true"`。修改后执行：
 
@@ -223,6 +227,8 @@ https://<host>:18443/app/
 | 配置项 | 默认值 | 说明 |
 |---|---|---|
 | `ports` | `"18081:9527"` | 宿主机/容器端口；原生 TLS 用 `"18443:8443"` |
+| `environment.FORWARD_HEADERS_STRATEGY` | `"framework"` | 反代终止 TLS 时使用；直接 HTTP 可设为 `"none"` |
+| `environment.TRUST_FORWARDED_HEADERS` | `"true"` | 只应在可信反代后启用 |
 | `mem_limit` | `1g` | 容器内存上限 |
 | `cpus` | `2.0` | 容器 CPU 上限 |
 | `environment.SESSION_COOKIE_SECURE` | `"false"` | 外部 Nginx HTTPS 时改为 `"true"` |

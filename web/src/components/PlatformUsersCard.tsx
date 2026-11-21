@@ -19,6 +19,8 @@ export default function PlatformUsersCard() {
   const [password, setPassword] = useState('')
   const [role, setRole] = useState<PlatformUser['role']>('VIEWER')
   const [busy, setBusy] = useState(false)
+  const [promotion, setPromotion] = useState<{ target: PlatformUser; next: PlatformUser['role'] } | null>(null)
+  const [promotionPassword, setPromotionPassword] = useState('')
 
   if (!canManage) return null
 
@@ -39,16 +41,33 @@ export default function PlatformUsersCard() {
     }
   }
 
-  const changeRole = async (target: PlatformUser, next: PlatformUser['role']) => {
+  const applyRole = async (target: PlatformUser, next: PlatformUser['role'], password?: string) => {
     setBusy(true)
     try {
-      await updateUser(target.seqNo, { role: next })
+      await updateUser(target.seqNo, { role: next, password })
       push({ title: 'Platform role updated', detail: `${target.username}: ${next}` })
     } catch (err) {
       push({ title: 'Role update failed', detail: err instanceof Error ? err.message : 'The backend rejected the request.', tone: 'danger' })
     } finally {
       setBusy(false)
     }
+  }
+
+  const changeRole = async (target: PlatformUser, next: PlatformUser['role']) => {
+    if (next === 'ADMIN' && target.role !== 'ADMIN') {
+      setPromotionPassword('')
+      setPromotion({ target, next })
+      return
+    }
+    await applyRole(target, next)
+  }
+
+  const confirmPromotion = async () => {
+    if (!promotion || !promotionPassword) return
+    const current = promotion
+    setPromotion(null)
+    await applyRole(current.target, current.next, promotionPassword)
+    setPromotionPassword('')
   }
 
   const toggleEnabled = async (target: PlatformUser) => {
@@ -129,6 +148,21 @@ export default function PlatformUsersCard() {
         <label className="field field-full"><span>Username</span><input value={username} onChange={(event) => setUsername(event.target.value)} autoFocus /></label>
         <label className="field field-full"><span>Password</span><input type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>
         <label className="field field-full"><span>Role</span><select value={role} onChange={(event) => setRole(event.target.value as PlatformUser['role'])}>{roles.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
+      </Modal>
+
+      <Modal
+        open={Boolean(promotion)}
+        title="Set administrator password"
+        onClose={() => setPromotion(null)}
+        footer={
+          <>
+            <button className="btn btn-secondary btn-sm" onClick={() => setPromotion(null)} disabled={busy}>Cancel</button>
+            <button className="btn btn-primary btn-sm" onClick={() => void confirmPromotion()} disabled={busy || !promotionPassword}>{busy ? 'Promoting…' : 'Promote to ADMIN'}</button>
+          </>
+        }
+      >
+        <p className="modal-copy">Promoting {promotion?.target.username} requires a new password so the administrator encryption key can be wrapped for this account.</p>
+        <label className="field field-full"><span>New administrator password</span><input type="password" autoComplete="new-password" value={promotionPassword} onChange={(event) => setPromotionPassword(event.target.value)} autoFocus /></label>
       </Modal>
     </Card>
   )

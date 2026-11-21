@@ -9,6 +9,7 @@ import java.util.Optional;
 import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -38,14 +39,21 @@ public class ApiInviteController {
     @Autowired
     private RateLimitService rateLimitService;
 
+    @Value("${app.security.trust-forwarded-headers:false}")
+    private boolean trustForwardedHeaders;
+
     @GetMapping("/register/{inviteCd}")
-    public Map<String, Object> status(@PathVariable String inviteCd) {
+    public ResponseEntity<Map<String, Object>> status(@PathVariable String inviteCd, HttpServletRequest request) {
+        String ip = clientIp(request);
+        if (!rateLimitService.allow("invite-status:" + ip, 20, 10 * 60 * 1000L)) {
+            return ResponseEntity.status(429).body(error("RATE_LIMITED", "Too many attempts. Try again later."));
+        }
         Map<String, Object> data = new LinkedHashMap<String, Object>();
         Optional<TaInviteInfo> opt = inviteRepo.findById(inviteCd);
         if (!opt.isPresent()) {
             data.put("valid", false);
             data.put("message", "邀请码不存在");
-            return Collections.singletonMap("data", data);
+            return ResponseEntity.ok(Collections.singletonMap("data", data));
         }
         TaInviteInfo invite = opt.get();
         Date now = new Date();
@@ -54,7 +62,7 @@ public class ApiInviteController {
                 && (invite.getEndDt() == null || !invite.getEndDt().before(now));
         data.put("valid", valid);
         data.put("message", valid ? "邀请码可用" : "邀请码不可用");
-        return Collections.singletonMap("data", data);
+        return ResponseEntity.ok(Collections.singletonMap("data", data));
     }
 
     @PostMapping("/register")
@@ -83,14 +91,14 @@ public class ApiInviteController {
     }
 
     private String clientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.trim().isEmpty()) {
-            // Use the value appended by the closest trusted proxy, not the
-            // client-controlled first value, so rate limits cannot be spoofed.
-            String[] parts = forwarded.split(",");
-            for (int i = parts.length - 1; i >= 0; i--) {
-                String value = parts[i].trim();
-                if (!value.isEmpty()) return value;
+        if (trustForwardedHeaders) {
+            String forwarded = request.getHeader("X-Forwarded-For");
+            if (forwarded != null && !forwarded.trim().isEmpty()) {
+                String[] parts = forwarded.split(",");
+                for (int i = parts.length - 1; i >= 0; i--) {
+                    String value = parts[i].trim();
+                    if (!value.isEmpty()) return value;
+                }
             }
         }
         return request.getRemoteAddr() == null ? "unknown" : request.getRemoteAddr();

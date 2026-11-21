@@ -20,6 +20,7 @@ import com.alibaba.fastjson2.JSONObject;
 
 import org.springframework.web.client.RestTemplate;
 
+import hqr.o365.config.SecretCryptoService;
 import hqr.o365.dao.TaMasterCdRepo;
 import hqr.o365.dao.TaOfficeInfoRepo;
 import hqr.o365.domain.TaMasterCd;
@@ -30,6 +31,9 @@ public class DomainAction {
 	
 	@Autowired
 	private TaMasterCdRepo tmc;
+
+	@Autowired
+	private SecretCryptoService crypto;
 	
 	@Autowired
 	private TaOfficeInfoRepo repo;
@@ -246,8 +250,8 @@ public class DomainAction {
 			TaMasterCd en1 = opt1.get();
 			TaMasterCd en2 = opt2.get();
 			if(en1.getCd()!=null&&!"".equals(en1.getCd())&&en2.getCd()!=null&&!"".equals(en2.getCd())) {
-				String cfAuthEmail = en1.getCd();
-				String cfAuthKey = en2.getCd();
+				String cfAuthEmail = crypto.decrypt(en1.getCd());
+				String cfAuthKey = crypto.decrypt(en2.getCd());
 				
 				JSONObject jb = JSON.parseObject(dnsRecords);
 				JSONArray ja = jb.getJSONArray("value");

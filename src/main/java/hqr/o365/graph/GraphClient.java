@@ -84,7 +84,8 @@ public class GraphClient {
     }
 
     private String buildUrl(String path, Map<String, String> query) {
-        UriComponentsBuilder builder = UriComponentsBuilder.fromHttpUrl(graphBaseUrl + path);
+        String safePath = GraphInputValidator.validateGraphPath(path);
+        UriComponentsBuilder builder = UriComponentsBuilder.fromHttpUrl(graphBaseUrl + safePath);
         if (query != null) {
             for (Map.Entry<String, String> entry : query.entrySet()) {
                 if (entry.getValue() != null) builder.queryParam(entry.getKey(), entry.getValue());

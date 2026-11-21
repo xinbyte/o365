@@ -3,10 +3,13 @@ package hqr.o365.domain;
 import java.util.Date;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+
+import hqr.o365.config.EncryptedStringConverter;
 
 @Entity
 public class TaOfficeInfo {
@@ -14,10 +17,14 @@ public class TaOfficeInfo {
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
 	private int seqNo;
 	private String userId;
+	@Column(length = 1024)
+	@Convert(converter = EncryptedStringConverter.class)
 	private String passwd;
 	private String tenantId;
 	private String appId;
 	private String maskAppId="*****";
+	@Column(length = 1024)
+	@Convert(converter = EncryptedStringConverter.class)
 	private String secretId;
 	private String maskSecretId="*****";
 	@Column(length = 2000)
