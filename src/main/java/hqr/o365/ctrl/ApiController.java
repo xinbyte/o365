@@ -239,8 +239,13 @@ public class ApiController {
     public Map<String, Object> overviewHistory(@RequestParam(defaultValue = "30") int days) {
         int safeDays = Math.min(90, Math.max(1, days));
         String from = LocalDate.now().minusDays(safeDays - 1L).toString();
+        Set<String> activeTenantIds = new HashSet<String>();
+        for (TaOfficeInfo tenant : tenantRepo.findAll()) {
+            if (!Boolean.TRUE.equals(tenant.getArchived())) activeTenantIds.add(tenant.getTenantId());
+        }
         Map<String, int[]> aggregate = new LinkedHashMap<String, int[]>();
         for (TaTenantMetricDaily row : metricDailyRepo.findBySnapshotDateGreaterThanEqualOrderBySnapshotDateAsc(from)) {
+            if (!activeTenantIds.contains(row.getTenantId())) continue;
             int[] values = aggregate.get(row.getSnapshotDate());
             if (values == null) {
                 values = new int[4];
@@ -659,10 +664,12 @@ public class ApiController {
     @GetMapping("/overview")
     public Map<String, Object> overview() {
         List<TaOfficeInfo> tenants = tenantRepo.findAll();
+        int activeTenants = 0;
         int users = 0, admins = 0, licenseUsed = 0, licenseTotal = 0, domainsVerified = 0, domainsTotal = 0, alerts = 0;
         List<Map<String, Object>> risk = new ArrayList<Map<String, Object>>();
         for (TaOfficeInfo tenant : tenants) {
             if (Boolean.TRUE.equals(tenant.getArchived())) continue;
+            activeTenants++;
             Map<String, Object> dto = tenantDto(tenant);
             users += (Integer) dto.get("users");
             admins += (Integer) dto.get("admins");
@@ -678,7 +685,7 @@ public class ApiController {
         risk.sort(Comparator.comparingInt(row -> (Integer) row.get("health")));
         if (risk.size() > 4) risk = new ArrayList<Map<String, Object>>(risk.subList(0, 4));
         Map<String, Object> data = new LinkedHashMap<String, Object>();
-        data.put("tenants", tenants.size());
+        data.put("tenants", activeTenants);
         data.put("users", users);
         data.put("admins", admins);
         data.put("licenseUsed", licenseUsed);
