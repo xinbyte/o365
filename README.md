@@ -28,21 +28,57 @@
 
 ## 快速开始
 
-只需要 Docker 和 Docker Compose：
+只需要 Docker 和 Docker Compose。准备数据目录，然后把下面的完整配置保存为 `compose.yaml`：
 
 ```bash
 sudo install -d -m 700 -o 10001 -g 10001 /srv/o365/data
-docker compose -f deploy/docker-compose.yml up -d
+```
+
+```yaml
+services:
+  backend:
+    image: xinb/o365:latest
+    environment:
+      SESSION_COOKIE_SECURE: "false"
+      DB_PASSWORD: "${DB_PASSWORD:-}"
+      FORWARD_HEADERS_STRATEGY: "framework"
+      TRUST_FORWARDED_HEADERS: "true"
+      TZ: "UTC"
+    volumes:
+      - "${O365_DATA_DIR:-/srv/o365/data}:/data"
+    ports:
+      - "18081:9527"
+    restart: unless-stopped
+    mem_limit: 1g
+    cpus: 2.0
+    stop_grace_period: 30s
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+```
+
+启动：
+
+```bash
+docker compose pull
+docker compose up -d
 ```
 
 打开 `http://<host>:18081/app/`，空库首次访问会进入 **First-time setup**，创建管理员即可使用。
 
 - 默认使用 `xinb/o365:latest`
 - 数据默认保存在宿主机路径 `/srv/o365/data`；可用 `O365_DATA_DIR` 覆盖
-- 不需要单独安装数据库、Node 或 Maven
+- 不需要单独安装数据库、Node 或 Maven，也不需要下载额外配置文件
 - 重建容器不会删除数据；不要删除宿主机数据目录
 
-常用配置直接编辑 [`deploy/docker-compose.yml`](deploy/docker-compose.yml)，通常只需要改：
+常用配置直接编辑刚创建的 `compose.yaml`，通常只需要改：
 
 | 配置 | 默认值 | 说明 |
 |---|---|---|
