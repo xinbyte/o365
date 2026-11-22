@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { ArrowUpRight, Building2, Plus, Search, ShieldAlert, ShieldCheck, Upload } from 'lucide-react'
-import { apiUpload } from '../api/client'
+import { Archive, ArrowUpRight, Building2, Plus, Search, ShieldAlert, ShieldCheck, Undo2, Upload } from 'lucide-react'
+import { apiPost, apiUpload } from '../api/client'
 import { pct } from '../lib/format'
+import { useLanguage } from '../lib/i18n'
 import { useTenant } from '../lib/tenant'
 import { useData } from '../lib/data'
 import { useAuth } from '../lib/auth'
@@ -17,10 +18,12 @@ export default function TenantsPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const { activateTenant } = useTenant()
-  const { tenants: allTenants, source, error: dataError, refresh } = useData()
+  const { tenants: allTenants, archivedTenants, source, error: dataError, refresh } = useData()
   const { canWrite, isAdmin } = useAuth()
+  const { t } = useLanguage()
   const { push } = useToast()
   const [query, setQuery] = useState('')
+  const [scope, setScope] = useState<'active' | 'archived'>('active')
   const [health, setHealth] = useState<HealthFilter>('all')
   const [statusFilter, setStatusFilter] = useState<'all' | 'Active' | 'Suspended' | 'Expired'>('all')
   const [formOpen, setFormOpen] = useState(false)
@@ -43,19 +46,40 @@ export default function TenantsPage() {
   }, [searchParams, setSearchParams])
 
   const filtered = useMemo(
-    () => allTenants.filter((tenant) => {
+    () => (scope === 'archived' ? archivedTenants : allTenants).filter((tenant) => {
       const matchesQuery = `${tenant.name} ${tenant.domain} ${tenant.tenantId}`.toLowerCase().includes(query.toLowerCase())
       const matchesHealth = health === 'all' || tenant.healthTone === health
       const matchesStatus = statusFilter === 'all' || tenant.status === statusFilter
       return matchesQuery && matchesHealth && matchesStatus
     }),
-    [query, health, statusFilter, allTenants],
+    [query, health, statusFilter, scope, allTenants, archivedTenants],
   )
 
   const counts = {
     healthy: allTenants.filter((tenant) => tenant.healthTone === 'healthy').length,
     warning: allTenants.filter((tenant) => tenant.healthTone === 'warning').length,
     critical: allTenants.filter((tenant) => tenant.healthTone === 'critical').length,
+  }
+
+  const archiveTenant = async (tenant: Tenant) => {
+    if (!window.confirm(t('Archive {name}? It will be hidden from the dashboard, tenant switcher, and bulk sync. You can restore it later.', { name: tenant.name }))) return
+    try {
+      await apiPost(`/tenants/${tenant.id}/archive`, {})
+      await refresh()
+      push({ title: t('Tenant archived'), detail: tenant.name })
+    } catch (err) {
+      push({ title: t('Archive failed'), detail: err instanceof Error ? err.message : t('The backend rejected the request.'), tone: 'danger' })
+    }
+  }
+
+  const unarchiveTenant = async (tenant: Tenant) => {
+    try {
+      await apiPost(`/tenants/${tenant.id}/unarchive`, {})
+      await refresh()
+      push({ title: t('Tenant restored from archive'), detail: tenant.name })
+    } catch (err) {
+      push({ title: t('Unarchive failed'), detail: err instanceof Error ? err.message : t('The backend rejected the request.'), tone: 'danger' })
+    }
   }
 
   const openImport = () => {
@@ -159,9 +183,13 @@ export default function TenantsPage() {
         <div className="table-toolbar">
           <div className="search-box">
             <Search size={15} />
-            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search tenants, domains, or IDs..." />
+            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={scope === 'archived' ? 'Search archived tenants...' : 'Search tenants, domains, or IDs...'} />
           </div>
           <div className="toolbar-actions">
+            <select className="select" value={scope} onChange={(event) => setScope(event.target.value as typeof scope)} aria-label="Tenant scope">
+              <option value="active">Active tenants</option>
+              <option value="archived">Archived tenants</option>
+            </select>
             <select className="select" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)} aria-label="Tenant status">
               <option value="all">All statuses</option>
               <option value="Active">Active</option>
@@ -190,32 +218,35 @@ export default function TenantsPage() {
             </thead>
             <tbody>
               {filtered.map((tenant) => (
-                <tr key={tenant.id} onClick={() => navigate(`/tenants/${tenant.id}`)} className="clickable-row">
+                <tr key={tenant.id} onClick={tenant.archived ? undefined : () => navigate(`/tenants/${tenant.id}`)} className={tenant.archived ? undefined : 'clickable-row'}>
                   <td>
                     <div className="entity-cell">
                       <span className="tenant-avatar" style={{ background: tenant.color }}>{tenant.initials}</span>
                       <div>
                         <strong>{tenant.name}</strong>
+                        {tenant.archived ? <Badge tone="neutral">Archived</Badge> : null}
                         <span>{tenant.domain}</span>
                       </div>
                     </div>
                   </td>
                   <td>
-                    <div className="health-cell">
-                      {tenant.metricsAvailable === false ? <span className="muted">—</span> : <HealthRing score={tenant.health} size={38} />}
-                      <div>
-                        {tenant.metricsAvailable === false ? (
-                          <Badge tone="neutral" dot>Not synced</Badge>
-                        ) : (
-                          <Badge tone={tenant.healthTone === 'healthy' ? 'success' : tenant.healthTone === 'warning' ? 'warning' : 'danger'} dot>
-                            {tenant.healthTone === 'healthy' ? 'Healthy' : tenant.healthTone === 'warning' ? 'Warning' : 'Critical'}
-                          </Badge>
-                        )}
-                        <span className="cell-sub">{tenant.metricsAvailable === false ? 'Run sync to collect metrics' : tenant.tags.find((tag) => tag !== 'Healthy') ?? 'All checks passed'}</span>
+                    {tenant.archived ? <div className="inline-empty">Archived — excluded from monitoring</div> : (
+                      <div className="health-cell">
+                        {tenant.metricsAvailable === false ? <span className="muted">—</span> : <HealthRing score={tenant.health} size={38} />}
+                        <div>
+                          {tenant.metricsAvailable === false ? (
+                            <Badge tone="neutral" dot>Not synced</Badge>
+                          ) : (
+                            <Badge tone={tenant.healthTone === 'healthy' ? 'success' : tenant.healthTone === 'warning' ? 'warning' : 'danger'} dot>
+                              {tenant.healthTone === 'healthy' ? 'Healthy' : tenant.healthTone === 'warning' ? 'Warning' : 'Critical'}
+                            </Badge>
+                          )}
+                          <span className="cell-sub">{tenant.metricsAvailable === false ? 'Run sync to collect metrics' : tenant.tags.find((tag) => tag !== 'Healthy') ?? 'All checks passed'}</span>
+                        </div>
                       </div>
-                    </div>
+                    )}
                   </td>
-                  <td><Badge tone={tenant.status === 'Active' ? 'success' : tenant.status === 'Suspended' ? 'warning' : 'neutral'} dot>{tenant.status}</Badge></td>
+                  <td>{tenant.archived ? <Badge tone="neutral" dot>Archived</Badge> : <Badge tone={tenant.status === 'Active' ? 'success' : tenant.status === 'Suspended' ? 'warning' : 'neutral'} dot>{tenant.status}</Badge>}</td>
                   <td className="num">{tenant.users.toLocaleString()}</td>
                   <td className="num">{tenant.admins}</td>
                   <td>
@@ -239,34 +270,45 @@ export default function TenantsPage() {
                   <td className="muted">{tenant.lastSync}</td>
                   <td>
                     <div className="row-actions">
-                      <button
-                        className="btn btn-ghost btn-xs"
-                        disabled={!isAdmin}
-                        title={isAdmin ? undefined : 'Administrator role required'}
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          setFormMode('edit')
-                          setEditingTenant(tenant)
-                          setFormOpen(true)
-                        }}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        className="btn btn-ghost btn-xs"
-                        disabled={!canWrite}
-                        onClick={async (event) => {
-                          event.stopPropagation()
-                          try {
-                            await activateTenant(tenant.id)
-                            navigate(`/t/${tenant.id}/users`)
-                          } catch (err) {
-                            push({ title: 'Tenant switch failed', detail: err instanceof Error ? err.message : 'The backend rejected the activation.', tone: 'danger' })
-                          }
-                        }}
-                      >
-                        Switch <ArrowUpRight size={13} />
-                      </button>
+                      {tenant.archived ? (
+                        <button className="btn btn-ghost btn-xs" disabled={!canWrite} onClick={(event) => { event.stopPropagation(); void unarchiveTenant(tenant) }}>
+                          <Undo2 size={13} /> Unarchive
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            className="btn btn-ghost btn-xs"
+                            disabled={!isAdmin}
+                            title={isAdmin ? undefined : 'Administrator role required'}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              setFormMode('edit')
+                              setEditingTenant(tenant)
+                              setFormOpen(true)
+                            }}
+                          >
+                            Edit
+                          </button>
+                          <button className="btn btn-ghost btn-xs" disabled={!canWrite} onClick={(event) => { event.stopPropagation(); void archiveTenant(tenant) }}>
+                            <Archive size={13} /> Archive
+                          </button>
+                          <button
+                            className="btn btn-ghost btn-xs"
+                            disabled={!canWrite}
+                            onClick={async (event) => {
+                              event.stopPropagation()
+                              try {
+                                await activateTenant(tenant.id)
+                                navigate(`/t/${tenant.id}/users`)
+                              } catch (err) {
+                                push({ title: 'Tenant switch failed', detail: err instanceof Error ? err.message : 'The backend rejected the activation.', tone: 'danger' })
+                              }
+                            }}
+                          >
+                            Switch <ArrowUpRight size={13} />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -278,7 +320,7 @@ export default function TenantsPage() {
         {!filtered.length ? (
           <div className="table-empty">
             <Building2 size={22} />
-            <strong>No tenants match these filters.</strong>
+            <strong>{scope === 'archived' ? 'No archived tenants.' : 'No tenants match these filters.'}</strong>
             <button className="btn btn-ghost btn-sm" onClick={() => { setQuery(''); setHealth('all'); setStatusFilter('all') }}>Clear filters</button>
           </div>
         ) : null}

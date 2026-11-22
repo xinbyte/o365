@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowRight, Cloud, Copy, Download, HardDrive, KeyRound, Mail, Pencil, RotateCw, ShieldCheck, Users } from 'lucide-react'
+import { Archive, ArrowRight, Cloud, Copy, Download, HardDrive, KeyRound, Mail, Pencil, RotateCw, ShieldCheck, Users } from 'lucide-react'
 import { bytes, pct } from '../lib/format'
+import { useLanguage } from '../lib/i18n'
 import { useTenant } from '../lib/tenant'
 import { useAuditEvents, useData, useTenantApplications, useTenantDomains, useTenantHistory, useTenantLicenses, useTenantUsage, useTenantUsers } from '../lib/data'
 import { apiPost, IS_BACKEND } from '../api/client'
@@ -27,6 +28,7 @@ export default function TenantOverviewPage() {
   const { tenantId } = useParams()
   const navigate = useNavigate()
   const { setCurrentId, activateTenant } = useTenant()
+  const { t } = useLanguage()
   const { push } = useToast()
   const { isAdmin, canWrite } = useAuth()
   const { tenants, refresh } = useData()
@@ -100,6 +102,18 @@ export default function TenantOverviewPage() {
     { ...factorDefinitions[6], value: tenant.lastSync, score: 5 },
   ]
 
+  const archiveTenant = async () => {
+    if (!window.confirm(t('Archive {name}? It will be hidden from the dashboard, tenant switcher, and bulk sync. You can restore it from the Archived tenants view.', { name: tenant.name }))) return
+    try {
+      await apiPost(`/tenants/${tenant.id}/archive`, {})
+      await refresh()
+      push({ title: t('Tenant archived'), detail: tenant.name })
+      navigate('/tenants')
+    } catch (err) {
+      push({ title: t('Archive failed'), detail: err instanceof Error ? err.message : t('The backend rejected the request.'), tone: 'danger' })
+    }
+  }
+
   const copyTenantId = async () => {
     try {
       await navigator.clipboard.writeText(tenant.tenantId)
@@ -162,6 +176,7 @@ export default function TenantOverviewPage() {
         actions={
           <>
             <button className="btn btn-secondary btn-sm" onClick={() => setEditOpen(true)} disabled={!isAdmin} title={isAdmin ? 'Edit tenant credentials and display settings' : 'Administrator role required'}><Pencil size={15} /> Edit</button>
+            <button className="btn btn-secondary btn-sm" onClick={() => void archiveTenant()} disabled={!canWrite} title={canWrite ? 'Archive this tenant' : 'Read-only role'}><Archive size={15} /> Archive</button>
             <button className="btn btn-secondary btn-sm" onClick={copyTenantId}><Copy size={15} /> Copy ID</button>
             <button className="btn btn-secondary btn-sm" onClick={openReveal} disabled={!tenant.hasSecret || !isAdmin} title={!isAdmin ? 'Administrator role required' : tenant.hasSecret ? 'Reveal the stored tenant client secret' : 'No stored client secret'}><KeyRound size={15} /> Reveal secret</button>
             <button className="btn btn-secondary btn-sm" onClick={syncTenant} disabled={syncing || !canWrite} title={canWrite ? 'Sync health metrics from Microsoft Graph' : 'Read-only role'}><RotateCw size={15} /> {syncing ? 'Syncing…' : 'Sync'}</button>

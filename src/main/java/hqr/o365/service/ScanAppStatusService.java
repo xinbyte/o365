@@ -135,6 +135,7 @@ public class ScanAppStatusService implements SchedulingConfigurer{
 		if(list!=null) {
 			for (int i = 0; i < list.size(); i++) {
 				TaOfficeInfo tt = list.get(i);
+				if (Boolean.TRUE.equals(tt.getArchived())) continue;
 				TaAppRpt rptEnti = new TaAppRpt();
 				rptEnti.setTenantId(tt.getTenantId());
 				rptEnti.setAppId(tt.getAppId());

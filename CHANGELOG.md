@@ -4,6 +4,9 @@
 
 ### Added
 
+- Tenant archive and restore actions. Archived tenants are hidden from the
+  dashboard, tenant switcher, bulk sync, notifications, and usage portfolio,
+  while retaining their stored credentials and metrics for later restore.
 - O365 v1 migration import for `export_app_info.csv` with preview, encoding
   detection, duplicate protection, encrypted secrets, admin-only authorization,
   and step-up confirmation.

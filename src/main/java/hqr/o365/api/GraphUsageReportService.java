@@ -40,7 +40,10 @@ public class GraphUsageReportService {
     }
 
     public Map<String, Object> portfolio() {
-        List<TaOfficeInfo> tenants = tenantRepo.findAll();
+        List<TaOfficeInfo> tenants = new ArrayList<TaOfficeInfo>();
+        for (TaOfficeInfo tenant : tenantRepo.findAll()) {
+            if (!Boolean.TRUE.equals(tenant.getArchived())) tenants.add(tenant);
+        }
         Map<String, Object> data = new LinkedHashMap<String, Object>();
         data.put("scope", "portfolio");
         data.put("tenants", tenants.size());

@@ -103,9 +103,12 @@ public class ApiController {
     private static final String[] COLORS = {"#0F6CBD", "#8764B8", "#C50F1F", "#038387", "#107C10", "#F7630C"};
 
     @GetMapping("/tenants")
-    public Map<String, Object> tenants() {
+    public Map<String, Object> tenants(@RequestParam(defaultValue = "false") boolean includeArchived) {
         List<Map<String, Object>> rows = new ArrayList<Map<String, Object>>();
-        for (TaOfficeInfo tenant : tenantRepo.findAll()) rows.add(tenantDto(tenant));
+        for (TaOfficeInfo tenant : tenantRepo.findAll()) {
+            if (!includeArchived && Boolean.TRUE.equals(tenant.getArchived())) continue;
+            rows.add(tenantDto(tenant));
+        }
         rows.sort(Comparator.comparingInt(row -> Integer.parseInt(String.valueOf(row.get("id")))));
         Map<String, Object> meta = new LinkedHashMap<String, Object>();
         meta.put("total", rows.size());
@@ -296,10 +299,27 @@ public class ApiController {
         Optional<TaOfficeInfo> opt = tenantRepo.findById(seqNo);
         if (!opt.isPresent()) return ResponseEntity.status(404).body(error("TENANT_NOT_FOUND", "Tenant not found"));
         TaOfficeInfo tenant = opt.get();
+        if (Boolean.TRUE.equals(tenant.getArchived())) {
+            throw new GraphException(400, "INVALID_TENANT_ARCHIVED", "Archived tenants cannot be activated. Unarchive it first.");
+        }
         tenant.setSelected("是");
         boolean ok = switchConfig.updateConfig(tenant);
         if (ok) audit.success(String.valueOf(seqNo), "tenant.activate", tenant.getRemarks(), "Active tenant changed");
         return ResponseEntity.ok(Collections.singletonMap("data", Collections.singletonMap("ok", ok)));
+    }
+
+    @PostMapping("/tenants/{seqNo}/archive")
+    public Map<String, Object> archiveTenant(@PathVariable int seqNo) {
+        TaOfficeInfo tenant = tenantAdmin.archive(seqNo);
+        audit.success(String.valueOf(seqNo), "tenant.archive", tenant.getRemarks(), "Tenant archived");
+        return Collections.singletonMap("data", tenantDto(tenant));
+    }
+
+    @PostMapping("/tenants/{seqNo}/unarchive")
+    public Map<String, Object> unarchiveTenant(@PathVariable int seqNo) {
+        TaOfficeInfo tenant = tenantAdmin.unarchive(seqNo);
+        audit.success(String.valueOf(seqNo), "tenant.unarchive", tenant.getRemarks(), "Tenant restored from archive");
+        return Collections.singletonMap("data", tenantDto(tenant));
     }
 
     @GetMapping("/tenants/{seqNo}/users")
@@ -642,6 +662,7 @@ public class ApiController {
         int users = 0, admins = 0, licenseUsed = 0, licenseTotal = 0, domainsVerified = 0, domainsTotal = 0, alerts = 0;
         List<Map<String, Object>> risk = new ArrayList<Map<String, Object>>();
         for (TaOfficeInfo tenant : tenants) {
+            if (Boolean.TRUE.equals(tenant.getArchived())) continue;
             Map<String, Object> dto = tenantDto(tenant);
             users += (Integer) dto.get("users");
             admins += (Integer) dto.get("admins");
@@ -910,7 +931,11 @@ public class ApiController {
         data.put("cloudflareConfigured", configured("CF_AUTH_EMAIL") && configured("CF_AUTH_KEY"));
         data.put("wechatConfigured", configured("WX_CORPID") && configured("WX_CORPSECRET") && configured("WX_AGENTID"));
         data.put("wechatEnabled", "Y".equalsIgnoreCase(configValue("WX_CALLBACK_IND")));
-        data.put("graphTenants", tenantRepo.count());
+        int activeTenants = 0;
+        for (TaOfficeInfo tenant : tenantRepo.findAll()) {
+            if (!Boolean.TRUE.equals(tenant.getArchived())) activeTenants++;
+        }
+        data.put("graphTenants", activeTenants);
         data.put("reportEnabled", "Y".equalsIgnoreCase(configValue("GEN_APP_RPT")));
         return data;
     }
@@ -965,6 +990,7 @@ public class ApiController {
         for (TaNotificationRead read : notificationReadRepo.findAll()) readIds.add(read.getId());
         List<Map<String, Object>> rows = new ArrayList<Map<String, Object>>();
         for (TaOfficeInfo tenant : tenantRepo.findAll()) {
+            if (Boolean.TRUE.equals(tenant.getArchived())) continue;
             Map<String, Object> dto = tenantDto(tenant);
             boolean metricsAvailable = !Boolean.FALSE.equals(dto.get("metricsAvailable"));
             List<String> tags = new ArrayList<String>();
@@ -1238,6 +1264,8 @@ public class ApiController {
         dto.put("appId", tenant.getAppId());
         dto.put("hasSecret", tenant.getSecretId() != null && !tenant.getSecretId().isEmpty());
         dto.put("selected", "是".equals(tenant.getSelected()));
+        dto.put("archived", Boolean.TRUE.equals(tenant.getArchived()));
+        dto.put("archivedAt", tenant.getArchivedAt());
         dto.put("health", score);
         dto.put("healthTone", score >= 85 ? "healthy" : score >= 60 ? "warning" : "critical");
         dto.put("metricsAvailable", metricsAvailable);

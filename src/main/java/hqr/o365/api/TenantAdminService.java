@@ -78,7 +78,8 @@ public class TenantAdminService {
         tenant.setCreateDt(new Date());
         tenant.setLastUpdateDt(new Date());
         tenant.setLastUpdateId("api");
-        tenant.setSelected(tenantRepo.count() == 0 ? "是" : "否");
+        tenant.setArchived(Boolean.FALSE);
+        tenant.setSelected(hasUnarchivedTenant() ? "否" : "是");
         tenant = tenantRepo.saveAndFlush(tenant);
         if (Boolean.TRUE.equals(body.get("activate")) || tenantRepo.count() == 1) {
             tenant.setSelected("是");
@@ -149,13 +150,57 @@ public class TenantAdminService {
         snapshotRepo.deleteByTenantId(tenant.getTenantId());
         tokenService.invalidate(tenant);
         if (selected) {
-            List<TaOfficeInfo> remaining = tenantRepo.findAll();
-            if (!remaining.isEmpty()) {
-                TaOfficeInfo next = remaining.get(0);
-                next.setSelected("是");
-                tenantRepo.save(next);
+            for (TaOfficeInfo next : tenantRepo.findAll()) {
+                if (!Boolean.TRUE.equals(next.getArchived())) {
+                    next.setSelected("是");
+                    tenantRepo.save(next);
+                    break;
+                }
             }
         }
+    }
+
+    @Transactional
+    public TaOfficeInfo archive(int seqNo) {
+        TaOfficeInfo tenant = tenant(seqNo);
+        if (Boolean.TRUE.equals(tenant.getArchived())) return tenant;
+        boolean wasSelected = "是".equals(tenant.getSelected());
+        tenant.setArchived(Boolean.TRUE);
+        tenant.setArchivedAt(new Date());
+        tenant.setSelected("否");
+        tenant.setLastUpdateDt(new Date());
+        tenant.setLastUpdateId("api");
+        tenant = tenantRepo.saveAndFlush(tenant);
+        if (wasSelected) {
+            for (TaOfficeInfo next : tenantRepo.findAll()) {
+                if (!Boolean.TRUE.equals(next.getArchived())) {
+                    next.setSelected("是");
+                    next.setLastUpdateDt(new Date());
+                    next.setLastUpdateId("api");
+                    switchConfig.updateConfig(next);
+                    break;
+                }
+            }
+        }
+        return tenant;
+    }
+
+    @Transactional
+    public TaOfficeInfo unarchive(int seqNo) {
+        TaOfficeInfo tenant = tenant(seqNo);
+        if (!Boolean.TRUE.equals(tenant.getArchived())) return tenant;
+        tenant.setArchived(Boolean.FALSE);
+        tenant.setArchivedAt(null);
+        tenant.setLastUpdateDt(new Date());
+        tenant.setLastUpdateId("api");
+        return tenantRepo.saveAndFlush(tenant);
+    }
+
+    private boolean hasUnarchivedTenant() {
+        for (TaOfficeInfo tenant : tenantRepo.findAll()) {
+            if (!Boolean.TRUE.equals(tenant.getArchived())) return true;
+        }
+        return false;
     }
 
     private Map<String, Object> validate(TaOfficeInfo tenant) {

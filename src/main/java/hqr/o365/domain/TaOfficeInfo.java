@@ -8,6 +8,8 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Temporal;
+import jakarta.persistence.TemporalType;
 
 import hqr.o365.config.EncryptedStringConverter;
 
@@ -35,6 +37,9 @@ public class TaOfficeInfo {
 	private Date lastUpdateDt;
 	//default is not selected
 	private String selected = "否";
+	private Boolean archived = Boolean.FALSE;
+	@Temporal(TemporalType.TIMESTAMP)
+	private Date archivedAt;
 	public int getSeqNo() {
 		return seqNo;
 	}
@@ -118,5 +123,17 @@ public class TaOfficeInfo {
 	}
 	public void setLicenseUsageSkuIds(String licenseUsageSkuIds) {
 		this.licenseUsageSkuIds = licenseUsageSkuIds;
+	}
+	public Boolean getArchived() {
+		return archived;
+	}
+	public void setArchived(Boolean archived) {
+		this.archived = archived;
+	}
+	public Date getArchivedAt() {
+		return archivedAt;
+	}
+	public void setArchivedAt(Date archivedAt) {
+		this.archivedAt = archivedAt;
 	}
 }

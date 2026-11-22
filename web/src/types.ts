@@ -9,6 +9,8 @@ export interface Tenant {
   appId?: string
   hasSecret?: boolean
   selected?: boolean
+  archived?: boolean
+  archivedAt?: string | null
   health: number
   healthTone: HealthTone
   metricsAvailable?: boolean

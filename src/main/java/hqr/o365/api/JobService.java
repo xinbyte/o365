@@ -141,7 +141,9 @@ public class JobService {
             } else if ("tenant.sync".equals(job.getType())) {
                 List<Integer> seqNos = integers(payload.get("seqNos"));
                 if (seqNos.isEmpty()) {
-                    for (TaOfficeInfo tenant : tenantRepo.findAll()) seqNos.add(tenant.getSeqNo());
+                    for (TaOfficeInfo tenant : tenantRepo.findAll()) {
+                        if (!Boolean.TRUE.equals(tenant.getArchived())) seqNos.add(tenant.getSeqNo());
+                    }
                 }
                 job.setTotal(seqNos.size());
                 int done = 0;
@@ -177,7 +179,9 @@ public class JobService {
             } else if ("report.health".equals(job.getType())) {
                 List<Integer> seqNos = integers(payload.get("seqNos"));
                 if (seqNos.isEmpty()) {
-                    for (TaOfficeInfo tenant : tenantRepo.findAll()) seqNos.add(tenant.getSeqNo());
+                    for (TaOfficeInfo tenant : tenantRepo.findAll()) {
+                        if (!Boolean.TRUE.equals(tenant.getArchived())) seqNos.add(tenant.getSeqNo());
+                    }
                 }
                 job.setTotal(seqNos.size());
                 int done = 0;

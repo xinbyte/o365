@@ -5,6 +5,7 @@ import type { AppRegistration, AuditEvent, DomainRecord, Invitation, Job, Licens
 
 interface DataContextValue {
   tenants: Tenant[]
+  archivedTenants: Tenant[]
   source: 'mock' | 'backend'
   loading: boolean
   error: string | null
@@ -14,7 +15,8 @@ interface DataContextValue {
 const DataContext = createContext<DataContextValue | null>(null)
 
 export function DataProvider({ children }: { children: ReactNode }) {
-  const [tenants, setTenants] = useState<Tenant[]>(IS_BACKEND ? [] : mockTenants)
+  const [tenants, setTenants] = useState<Tenant[]>(IS_BACKEND ? [] : mockTenants.filter((tenant) => !tenant.archived))
+  const [archivedTenants, setArchivedTenants] = useState<Tenant[]>(IS_BACKEND ? [] : mockTenants.filter((tenant) => tenant.archived))
   const [loading, setLoading] = useState(IS_BACKEND)
   const [error, setError] = useState<string | null>(null)
 
@@ -23,8 +25,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setLoading(true)
     setError(null)
     try {
-      const result = await apiGet<{ data: Tenant[] }>('/tenants')
-      setTenants(result.data)
+      const result = await apiGet<{ data: Tenant[] }>('/tenants?includeArchived=true')
+      setTenants(result.data.filter((tenant) => !tenant.archived))
+      setArchivedTenants(result.data.filter((tenant) => tenant.archived))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load tenants')
     } finally {
@@ -39,11 +42,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<DataContextValue>(() => ({
     tenants,
+    archivedTenants,
     source: IS_BACKEND ? 'backend' : 'mock',
     loading,
     error,
     refresh,
-  }), [tenants, loading, error])
+  }), [tenants, archivedTenants, loading, error])
 
   return <DataContext.Provider value={value}>{children}</DataContext.Provider>
 }
