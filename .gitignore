@@ -18,3 +18,17 @@ web/dist/
 web/*.tsbuildinfo
 web/vite.config.js
 web/vite.config.d.ts
+
+# Local AI/agent instruction files; never publish these.
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+CODEX.md
+AIDER.md
+.cursorrules
+.windsurfrules
+.aider*
+.opencode/
+.claude/
+.codex/
+.github/copilot-instructions.md
