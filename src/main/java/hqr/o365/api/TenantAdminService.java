@@ -79,9 +79,10 @@ public class TenantAdminService {
         tenant.setLastUpdateDt(new Date());
         tenant.setLastUpdateId("api");
         tenant.setArchived(Boolean.FALSE);
-        tenant.setSelected(hasUnarchivedTenant() ? "否" : "是");
+        boolean selected = !hasUnarchivedTenant();
+        tenant.setSelected(selected ? "是" : "否");
         tenant = tenantRepo.saveAndFlush(tenant);
-        if (Boolean.TRUE.equals(body.get("activate")) || tenantRepo.count() == 1) {
+        if (Boolean.TRUE.equals(body.get("activate")) || selected) {
             tenant.setSelected("是");
             switchConfig.updateConfig(tenant);
         }
@@ -149,11 +150,14 @@ public class TenantAdminService {
         reportRepo.deleteByTenantId(tenant.getTenantId());
         snapshotRepo.deleteByTenantId(tenant.getTenantId());
         tokenService.invalidate(tenant);
+        tenantRepo.flush();
         if (selected) {
             for (TaOfficeInfo next : tenantRepo.findAll()) {
                 if (!Boolean.TRUE.equals(next.getArchived())) {
                     next.setSelected("是");
-                    tenantRepo.save(next);
+                    next.setLastUpdateDt(new Date());
+                    next.setLastUpdateId("api");
+                    switchConfig.updateConfig(next);
                     break;
                 }
             }

@@ -40,7 +40,8 @@ docker compose -f deploy/docker-compose.yml config
 
 ## 3. 部署检查
 
-- 生产环境通过 HTTPS 反向代理访问，`SESSION_COOKIE_SECURE=true`。
+- 生产环境通过 HTTPS 反向代理访问，`SESSION_COOKIE_SECURE=true`，并设置 `FORWARD_HEADERS_STRATEGY=framework`、`TRUST_FORWARDED_HEADERS=true`。
+- 直接 HTTP 部署保持 `FORWARD_HEADERS_STRATEGY=none`、`TRUST_FORWARDED_HEADERS=false`，不要信任客户端提供的代理头。
 - 公网只暴露反向代理的 443；不要直接暴露 `18081`。
 - 反向代理会覆盖而不是追加客户端提供的 `X-Forwarded-For`。
 - `/data` 已挂载到宿主机持久目录（默认 `./data`，可用 `O365_DATA_DIR` 覆盖），并纳入备份。
@@ -59,7 +60,14 @@ docker compose -f deploy/docker-compose.yml up -d
 ```
 
 - 验证 `/app/`、登录、租户列表和只读 smoke。
+- 验证新增关键流程：
+  - 单租户 Sync 与 Sync all，Job Center 进度和结果；
+  - 租户归档、归档列表、取消归档，以及首页/历史/通知排除；
+  - O365 v1 CSV 预览和导入；
+  - 用户列表与管理员列表显示全部已激活目录角色；
+  - 有订阅但 SPO 不可用与无 SPO 订阅两种状态。
 - 确认 `latest` 指向本次发布版本，而不是旧镜像。
+- 记录镜像 digest、Git commit 和回滚镜像 tag。
 
 ## 5. 回滚
 

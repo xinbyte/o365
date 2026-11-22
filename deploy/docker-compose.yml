@@ -11,10 +11,11 @@ services:
       # Stored secrets use envelope encryption (DEK wrapped by admin password KEK);
       # no APP_SECRET_KEY env var is needed. Set DB_PASSWORD if using a custom H2 password.
       DB_PASSWORD: "${DB_PASSWORD:-}"
-      # Reverse proxies must overwrite X-Forwarded-* (never append client values).
-      # Framework mode keeps SameOriginFilter working when TLS terminates at Nginx.
-      FORWARD_HEADERS_STRATEGY: "framework"
-      TRUST_FORWARDED_HEADERS: "true"
+      # Direct HTTP is the safe default. When TLS terminates at a trusted
+      # reverse proxy, set both values to "framework" and "true"; the proxy
+      # must overwrite X-Forwarded-* rather than append client values.
+      FORWARD_HEADERS_STRATEGY: "none"
+      TRUST_FORWARDED_HEADERS: "false"
       # Optional native TLS. For TLS, also change ports to "18443:8443".
       TLS_ENABLED: "false"
       TLS_MODE: "self-signed"

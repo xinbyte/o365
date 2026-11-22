@@ -44,6 +44,9 @@ beyond the application's own authorization checks.
   or IP allowlist.
 - Do not expose port `18081` directly to the internet.
 - Set `SESSION_COOKIE_SECURE=true` when HTTPS is terminated by a proxy.
+- Keep `TRUST_FORWARDED_HEADERS=false` and `FORWARD_HEADERS_STRATEGY=none`
+  unless the app is behind a trusted proxy that overwrites all `X-Forwarded-*`
+  headers. Never enable forwarded-header trust for direct HTTP exposure.
 - Set a strong `TLS_KEY_STORE_PASSWORD` before enabling native TLS.
 - Complete first-time setup on an empty database in a controlled network.
 - Back up the host bind mount (`./data` by default) and protect it as

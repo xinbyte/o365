@@ -44,8 +44,8 @@ services:
     environment:
       SESSION_COOKIE_SECURE: "false"
       DB_PASSWORD: "${DB_PASSWORD:-}"
-      FORWARD_HEADERS_STRATEGY: "framework"
-      TRUST_FORWARDED_HEADERS: "true"
+      FORWARD_HEADERS_STRATEGY: "none"
+      TRUST_FORWARDED_HEADERS: "false"
       TZ: "UTC"
     volumes:
       - "${O365_DATA_DIR:-./data}:/data"
@@ -89,14 +89,20 @@ docker compose up -d
 | `O365_DATA_DIR` | `./data` | 相对于 `compose.yaml` 所在目录；修改后需确认 UID `10001` 可写 |
 | `ports` | `"18081:9527"` | 修改对外端口；默认绑定所有网卡 |
 | `SESSION_COOKIE_SECURE` | `"false"` | 外部 Nginx HTTPS 时改为 `"true"` |
-| `FORWARD_HEADERS_STRATEGY` | `"framework"` | 反向代理终止 TLS 时使用；直接运行时可设为 `"none"` |
-| `TRUST_FORWARDED_HEADERS` | `"true"` | 仅在后端位于可信反向代理后时启用 |
+| `FORWARD_HEADERS_STRATEGY` | `"none"` | 仅在后端位于可信反向代理后时改为 `"framework"` |
+| `TRUST_FORWARDED_HEADERS` | `"false"` | 仅在后端位于可信反向代理后时改为 `"true"` |
 
 如果你是从旧版 `o365-real-data` Docker 卷升级，需要先把卷内数据复制到新的宿主机目录，再重建容器。保留旧卷作为回滚点，确认新容器正常后再手动清理。
 
 已有部署如果仍使用原来的绝对路径（例如 `/srv/o365/data`），启动前设置 `O365_DATA_DIR=/srv/o365/data`，或者先把数据迁移到新的默认 `./data`。
 
 HTTPS、反向代理、原生 TLS、数据备份和运行参数见[部署与 HTTPS](docs/https-deployment.md)。
+
+## 租户归档
+
+在 **Tenants** 列表点击 **Archive**，或在租户详情页点击 **Archive** 即可归档。归档租户会从首页统计、租户切换器、批量同步、通知和组合用量中隐藏，但保留凭据和指标历史。
+
+切换列表顶部的 **Active tenants / Archived tenants** 可以查看归档租户并点击 **Unarchive** 恢复。归档不会删除 Microsoft 365 数据或本地凭据。
 
 ## 从 O365 v1 导入
 

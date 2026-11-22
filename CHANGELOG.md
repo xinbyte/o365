@@ -1,24 +1,27 @@
 # Changelog
 
-## Unreleased
+## 2.0.0 - 2026-11-22
 
 ### Added
 
-- Tenant health now distinguishes SharePoint Online being unavailable from a
-  tenant that has no SharePoint subscription plan.
+- Single-container deployment: Spring Boot serves the React UI at `/app/` and
+  the API at `/api/v1`, with optional native TLS.
+- O365 v1 migration import for `export_app_info.csv` with preview, UTF-8 /
+  GB18030 detection, duplicate protection, encrypted secrets, admin-only
+  authorization, and step-up confirmation.
+- One-click background sync for all tenants, with four-way tenant parallelism,
+  progress reporting, per-tenant failure isolation, and Job Center tracking.
+- Tenant metric sync records the primary domain returned by Microsoft Graph and
+  uses it in tenant lists after the next sync.
+- User lists and the privileged-roles view include every activated Entra ID
+  directory role, not only the four static role templates.
+- Tenant health distinguishes SharePoint Online being unavailable from a tenant
+  that has no SharePoint subscription plan.
 - Tenant archive and restore actions. Archived tenants are hidden from the
   dashboard, tenant switcher, bulk sync, notifications, and usage portfolio,
-  while retaining their stored credentials and metrics for later restore.
-- O365 v1 migration import for `export_app_info.csv` with preview, encoding
-  detection, duplicate protection, encrypted secrets, admin-only authorization,
-  and step-up confirmation.
-- One-click background sync for all tenants from the dashboard.
-- Tenant metric sync now records the primary domain returned by Microsoft Graph
-  and uses it in tenant lists after the next sync.
-- User lists and the privileged-roles view now include every activated Entra ID
-  directory role, not only the four static role templates.
-
-## 2.0.0
+  while retaining credentials and metric history for later restore.
+- More specific tenant credential validation errors with sanitized Microsoft
+  Entra ID `AADSTS` and Graph error reasons.
 
 ### Changed
 
@@ -26,24 +29,51 @@
 - Migrated Jakarta EE packages and Spring Security configuration.
 - Replaced legacy fastjson with fastjson2 and removed unused MySQL/Oracle drivers.
 - Updated H2 to the 2.x line and migrated seed SQL to `current_timestamp`.
-- Updated the React toolchain and React Router to patched 6.x releases.
+- Updated the React toolchain and React Router.
 - New Microsoft 365 users now require an explicit password; the shared default
   password fallback was removed.
 - Native TLS now requires an explicit keystore password.
 - Rate limiting uses the closest proxy-provided forwarder address instead of
   the client-controlled first `X-Forwarded-For` value.
+- Direct HTTP is now the secure default for proxy headers:
+  `FORWARD_HEADERS_STRATEGY=none` and `TRUST_FORWARDED_HEADERS=false`.
+  Reverse-proxy deployments must explicitly enable both.
+- Default persistence is a host bind mount at `./data`, not a Docker named
+  volume.
 - Fixed the frontend mock data directory being ignored by Git, which broke clean
   clones and Docker builds.
 - Removed internal planning notes, historical status logs, and the WeChat setup
   document containing sensitive screenshots.
-- Added security, contribution, third-party notice, and release documentation.
+- Added security, contribution, third-party notice, deployment, migration, and
+  release documentation.
 - Replaced the old Sonar-dependent workflow with a build workflow that runs the
   frontend, backend, Docker build, and Compose validation.
+
+### Fixed
+
+- Hardened authentication, session revalidation, origin checks, step-up
+  enforcement, and secret-reveal rate limiting.
+- Added envelope encryption for tenant secrets and sensitive settings. The
+  vault remains locked after restart until an authorized administrator signs in.
+- Fixed selection consistency when archiving or deleting the active tenant.
+- Excluded archived tenants from overview totals, portfolio history, usage
+  reports, notifications, scheduled reports, and bulk sync.
+- Fixed administrator role display for roles such as Exchange, SharePoint,
+  Teams, and Helpdesk Administrator.
+- Fixed the unsupported `$top` parameter that caused directory role member
+  queries to return no roles.
+- Fixed E3 student license friendly names.
+- Fixed tenant switching so the current page is preserved.
+- Fixed tenant edit access on the detail page and aligned it with ADMIN-only
+  backend authorization.
 
 ### Known limitations
 
 - No MFA, conditional access, or user-risk policies.
 - No invitation email delivery.
 - No Cloudflare DNS writes.
-- H2 schema updates use Hibernate `ddl-auto=update`.
+- H2 schema updates use Hibernate `ddl-auto=update`, not a full migration tool.
+- Job and rate-limit state are in-memory and intended for a single instance.
+- The dashboard Administrators KPI counts active Global Administrators; user
+  lists show all activated directory roles.
 - The Docker Hub image must be published separately from the source release.
