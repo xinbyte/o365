@@ -198,9 +198,19 @@ export default function TenantFormDrawer({
       {validated ? <div className="form-success"><CheckCircle2 size={15} /> Credentials verified: {validated}</div> : null}
       {error ? <div className="form-error">{error}</div> : null}
 
-      <div className="form-help">
-        The app needs application permissions such as User.ReadWrite.All, Directory.ReadWrite.All,
-        RoleManagement.ReadWrite.Directory, Domain.ReadWrite.All, Reports.Read.All and Sites.FullControl.All.
+      <div className="permission-guide">
+        <div className="permission-guide-title">Required Microsoft Graph application permissions</div>
+        <ul>
+          <li><code>User.ReadWrite.All</code><span>Create, update, delete and license users.</span></li>
+          <li><code>Directory.ReadWrite.All</code><span>Read directory objects, subscribed SKUs, service principals and OAuth grants.</span></li>
+          <li><code>RoleManagement.ReadWrite.Directory</code><span>Read and change Entra ID directory role assignments.</span></li>
+          <li><code>Domain.ReadWrite.All</code><span>Read, add, verify and remove tenant domains.</span></li>
+          <li><code>Application.ReadWrite.All</code><span>Read app registrations, create applications and manage client secrets.</span></li>
+          <li><code>Reports.Read.All</code><span>Read Exchange, OneDrive and SharePoint usage reports.</span></li>
+          <li><code>Sites.FullControl.All</code><span>Read SharePoint site and drive permissions for health checks.</span></li>
+          <li><code>AuditLog.Read.All</code><span>Optional: show last sign-in activity. Missing only makes that column unknown.</span></li>
+        </ul>
+        <p className="permission-guide-note">Grant these as application permissions and click “Grant admin consent”. Delegated permissions are not used by the background sync.</p>
       </div>
     </Drawer>
   )

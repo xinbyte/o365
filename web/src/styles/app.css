@@ -3147,6 +3147,49 @@ input[type="checkbox"] {
   flex-wrap: wrap;
 }
 
+.permission-guide {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.permission-guide-title {
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.permission-guide ul {
+  display: grid;
+  gap: 7px;
+  margin: 9px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.permission-guide li {
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  gap: 10px;
+  align-items: baseline;
+  color: var(--text-3);
+  font-size: 10.5px;
+  line-height: 15px;
+}
+
+.permission-guide code {
+  color: var(--text-1);
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+.permission-guide-note {
+  margin: 10px 0 0;
+  color: var(--text-3);
+  font-size: 10.5px;
+  line-height: 15px;
+}
+
 /* ---------- Login / boot ---------- */
 .boot-screen {
   min-height: 100vh;

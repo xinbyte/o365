@@ -154,16 +154,16 @@ Vite 将 `/api` 代理到 `http://localhost:9527`。
 
 | 权限 | 用途 |
 |---|---|
-| `User.ReadWrite.All` | 用户管理 |
-| `Directory.ReadWrite.All` | 目录、用户、域名 |
-| `RoleManagement.ReadWrite.Directory` | 管理员角色 |
-| `Domain.ReadWrite.All` | 域名操作 |
-| `Reports.Read.All` | Exchange/OneDrive/SharePoint 使用报告 |
-| `Application.Read.All` | 应用与密钥信息 |
-| `Application.ReadWrite.All` | 密钥轮换/新增 |
-| `Sites.FullControl.All` | SharePoint/OneDrive 健康检查 |
+| `User.ReadWrite.All` | 用户创建、编辑、删除、许可证分配 |
+| `Directory.ReadWrite.All` | 目录对象、订阅 SKU、Service Principal、OAuth 授权 |
+| `RoleManagement.ReadWrite.Directory` | 读取和变更 Entra ID 管理员角色 |
+| `Domain.ReadWrite.All` | 读取、添加、验证、删除域名 |
+| `Application.ReadWrite.All` | 应用注册、密钥新增/轮换/删除 |
+| `Reports.Read.All` | Exchange、OneDrive、SharePoint 使用报告 |
+| `Sites.FullControl.All` | SharePoint 站点/Drive 权限和健康检查 |
+| `AuditLog.Read.All` | 可选；读取最后登录时间，缺失时仅显示 Unknown |
 
-部分旧流程可能还需要 `User.ManageIdentities.All`。请使用专用应用和最小必要权限，并按需收紧。
+这些权限必须作为**应用程序权限**授予，并点击 **Grant admin consent**。`Directory.ReadWrite.All` 已覆盖目录读取，不需要再单独授予 `Application.Read.All`、`Organization.Read.All`、`RoleManagement.Read.Directory` 或 `Domain.Read.All`。
 
 ## 限制
 
