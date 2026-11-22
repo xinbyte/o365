@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight, Plus, RefreshCw, Sparkles } from 'lucide-react'
+import { ArrowRight, Plus, RefreshCw, RotateCw, Sparkles } from 'lucide-react'
+import { apiPost } from '../api/client'
 import { AlertGlyph, DomainGlyph, LicenseGlyph, ShieldGlyph, TenantGlyph, UsersGlyph } from '../components/icons'
 import { bytes, nf, pct } from '../lib/format'
 import { useAuditEvents, useData, usePortfolioHistory, usePortfolioUsage } from '../lib/data'
 import { useAuth } from '../lib/auth'
 import { useTenant } from '../lib/tenant'
-import type { Alert } from '../types'
+import { useToast } from '../lib/toast'
+import type { Alert, Job } from '../types'
 import { Avatar, Badge, Card, CardHeader, HealthRing, KpiCard, PageHeader } from '../components/ui'
 import { ChartCard, ExchangeChart, LicenseTrendChart, OneDriveDonut, UserGrowthChart } from '../components/charts'
 
@@ -18,7 +20,9 @@ export default function DashboardPage() {
   const { events: auditItems, loading: auditLoading } = useAuditEvents({ size: 6 })
   const { canWrite } = useAuth()
   const { current } = useTenant()
+  const { push } = useToast()
   const [refreshing, setRefreshing] = useState(false)
+  const [syncingAll, setSyncingAll] = useState(false)
   const showMockVisuals = source === 'mock'
   const portfolioUsage = usePortfolioUsage(!showMockVisuals)
   // Intentionally aggregate /tenants here: the dashboard needs per-tenant tags
@@ -52,6 +56,25 @@ export default function DashboardPage() {
     }
   }
 
+  const syncAllTenants = async () => {
+    setSyncingAll(true)
+    try {
+      const result = await apiPost<{ data: Job }>('/tenants/sync-all', {})
+      push({
+        title: 'Sync all queued',
+        detail: `Job ${result.data.id.slice(0, 8)} is running. Track progress in Operations → Job Center.`,
+      })
+    } catch (err) {
+      push({
+        title: 'Sync all failed to start',
+        detail: err instanceof Error ? err.message : 'The backend rejected the request.',
+        tone: 'danger',
+      })
+    } finally {
+      setSyncingAll(false)
+    }
+  }
+
   return (
     <>
       <PageHeader
@@ -66,6 +89,7 @@ export default function DashboardPage() {
               <option value={30}>Last 30 days</option>
               <option value={90}>Last 90 days</option>
             </select>
+            <button className="btn btn-secondary btn-sm" onClick={() => void syncAllTenants()} disabled={syncingAll || !canWrite || tenants.length === 0} title={canWrite ? 'Queue a Microsoft Graph metric sync for every tenant' : 'Read-only role'}><RotateCw size={15} className={syncingAll ? 'spin' : undefined} /> {syncingAll ? 'Queueing…' : 'Sync all'}</button>
             <button className="btn btn-secondary btn-sm" onClick={refreshDashboard} disabled={refreshing}><RefreshCw size={15} className={refreshing ? 'spin' : undefined} /> {refreshing ? 'Refreshing…' : 'Refresh'}</button>
             <button className="btn btn-primary btn-sm" onClick={() => navigate('/tenants?create=1')} disabled={!canWrite} title={canWrite ? undefined : 'Read-only role'}><Plus size={15} /> Add tenant</button>
           </>

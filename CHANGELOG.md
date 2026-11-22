@@ -7,6 +7,9 @@
 - O365 v1 migration import for `export_app_info.csv` with preview, encoding
   detection, duplicate protection, encrypted secrets, admin-only authorization,
   and step-up confirmation.
+- One-click background sync for all tenants from the dashboard.
+- Tenant metric sync now records the primary domain returned by Microsoft Graph
+  and uses it in tenant lists after the next sync.
 
 ## 2.0.0
 

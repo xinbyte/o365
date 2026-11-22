@@ -10,6 +10,7 @@ import { Badge, Card, CardHeader, Modal, PageHeader, ProgressBar } from '../comp
 const jobLabels: Record<string, string> = {
   'user.delete': 'Bulk user delete',
   'license.assign': 'Bulk license assignment',
+  'tenant.sync': 'Tenant metrics sync',
   'report.health': 'Tenant health report',
 }
 

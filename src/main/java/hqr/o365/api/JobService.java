@@ -134,6 +134,28 @@ public class JobService {
                     job.setFailed(failed);
                     repo.save(job);
                 }
+            } else if ("tenant.sync".equals(job.getType())) {
+                List<Integer> seqNos = integers(payload.get("seqNos"));
+                if (seqNos.isEmpty()) {
+                    for (TaOfficeInfo tenant : tenantRepo.findAll()) seqNos.add(tenant.getSeqNo());
+                }
+                job.setTotal(seqNos.size());
+                int done = 0;
+                for (Integer seqNo : seqNos) {
+                    if (cancelRequests.contains(id)) break;
+                    try {
+                        directory.refreshMetrics(seqNo);
+                        succeeded++;
+                    } catch (Exception ex) {
+                        failed++;
+                        error = ex.getMessage();
+                    }
+                    done++;
+                    job.setProgress(percent(done, seqNos.size()));
+                    job.setSucceeded(succeeded);
+                    job.setFailed(failed);
+                    repo.save(job);
+                }
             } else if ("report.health".equals(job.getType())) {
                 List<Integer> seqNos = integers(payload.get("seqNos"));
                 if (seqNos.isEmpty()) {

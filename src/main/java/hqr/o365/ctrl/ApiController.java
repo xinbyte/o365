@@ -344,6 +344,16 @@ public class ApiController {
         return Collections.singletonMap("data", Collections.singletonMap("deleted", true));
     }
 
+    @PostMapping("/tenants/sync-all")
+    public Map<String, Object> syncAllTenants() {
+        if (!rateLimitService.allow("tenant-sync-all:" + currentUsername(), 3, 10 * 60 * 1000L)) {
+            throw new GraphException(429, "RATE_LIMITED", "Too many sync requests. Try again later.");
+        }
+        TaJob job = jobService.submit("tenant.sync", "", new LinkedHashMap<String, Object>());
+        audit.success(null, "tenant.sync.all", "Microsoft Graph", job.getId());
+        return Collections.singletonMap("data", jobDto(job));
+    }
+
     @PostMapping("/tenants/{seqNo}/sync")
     public Map<String, Object> sync(@PathVariable int seqNo) {
         Map<String, Object> result = directory.refreshMetrics(seqNo);
@@ -1223,7 +1233,7 @@ public class ApiController {
         Map<String, Object> dto = new LinkedHashMap<String, Object>();
         dto.put("id", String.valueOf(tenant.getSeqNo()));
         dto.put("name", name);
-        dto.put("domain", domain(tenant));
+        dto.put("domain", domain(tenant, m));
         dto.put("tenantId", tenant.getTenantId());
         dto.put("appId", tenant.getAppId());
         dto.put("hasSecret", tenant.getSecretId() != null && !tenant.getSecretId().isEmpty());
@@ -1281,7 +1291,10 @@ public class ApiController {
         return Math.min(100, score);
     }
 
-    private String domain(TaOfficeInfo tenant) {
+    private String domain(TaOfficeInfo tenant, TaTenantMetric metric) {
+        if (metric != null && metric.getPrimaryDomain() != null && !metric.getPrimaryDomain().trim().isEmpty()) {
+            return metric.getPrimaryDomain();
+        }
         String userId = tenant.getUserId();
         if (userId != null && userId.contains("@")) return userId.substring(userId.indexOf('@') + 1);
         String tenantId = tenant.getTenantId();

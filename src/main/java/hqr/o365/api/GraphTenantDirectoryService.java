@@ -594,13 +594,20 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
 
         int domainsVerified = 0;
         int domainsTotal = 0;
+        String primaryDomain = "";
         try {
             Map<String, String> query = new LinkedHashMap<String, String>();
-            query.put("$select", "id,isVerified");
+            query.put("$select", "id,isVerified,isDefault");
             JsonNode domains = graph.get(tenant, "/domains", query, false);
             for (JsonNode domain : domains.path("value")) {
                 domainsTotal++;
                 if (domain.path("isVerified").asBoolean(false)) domainsVerified++;
+                if (primaryDomain.isEmpty() && domain.path("isDefault").asBoolean(false)) {
+                    primaryDomain = domain.path("id").asText("");
+                }
+            }
+            if (primaryDomain.isEmpty() && domainsTotal > 0) {
+                primaryDomain = domains.path("value").path(0).path("id").asText("");
             }
         } catch (GraphException ignored) {
         }
@@ -618,6 +625,7 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         metric.setTenantId(tenant.getTenantId());
         metric.setUsers(users);
         metric.setAdmins(activeAdmins);
+        metric.setPrimaryDomain(primaryDomain);
         metric.setLicenseUsed(licenseUsed);
         metric.setLicenseTotal(licenseTotal);
         metric.setDomainsVerified(domainsVerified);
@@ -635,6 +643,7 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         data.put("users", users);
         data.put("admins", activeAdmins);
         data.put("totalAdmins", admins);
+        data.put("primaryDomain", primaryDomain);
         data.put("licenseUsed", licenseUsed);
         data.put("licenseTotal", licenseTotal);
         data.put("domainsVerified", domainsVerified);

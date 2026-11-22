@@ -9,6 +9,7 @@ public class TaTenantMetric {
     private String tenantId;
     private int users;
     private int admins;
+    private String primaryDomain;
     private int licenseUsed;
     private int licenseTotal;
     private int domainsVerified;
@@ -26,6 +27,8 @@ public class TaTenantMetric {
     public void setUsers(int users) { this.users = users; }
     public int getAdmins() { return admins; }
     public void setAdmins(int admins) { this.admins = admins; }
+    public String getPrimaryDomain() { return primaryDomain; }
+    public void setPrimaryDomain(String primaryDomain) { this.primaryDomain = primaryDomain; }
     public int getLicenseUsed() { return licenseUsed; }
     public void setLicenseUsed(int licenseUsed) { this.licenseUsed = licenseUsed; }
     public int getLicenseTotal() { return licenseTotal; }
