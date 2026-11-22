@@ -80,16 +80,19 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
 
     private final Map<String, Catalog> catalogs = new ConcurrentHashMap<String, Catalog>();
 
-    private static final class RoleCache {
+    private static final class RoleSnapshot {
         private final Map<String, String> roles;
+        private final List<Map<String, Object>> assignments;
         private final long expiresAt;
-        private RoleCache(Map<String, String> roles, long expiresAt) {
+
+        private RoleSnapshot(Map<String, String> roles, List<Map<String, Object>> assignments, long expiresAt) {
             this.roles = roles;
+            this.assignments = assignments;
             this.expiresAt = expiresAt;
         }
     }
 
-    private final Map<String, RoleCache> roleCaches = new ConcurrentHashMap<String, RoleCache>();
+    private final Map<String, RoleSnapshot> roleSnapshots = new ConcurrentHashMap<String, RoleSnapshot>();
 
     private final RestTemplate cloudflareRest = cloudflareTemplate();
     private final Map<String, Long> cloudflareCache = new ConcurrentHashMap<String, Long>();
@@ -269,7 +272,7 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         if (!role.isEmpty() && !"—".equals(role)) {
             try {
                 addRole(tenant, userId, roleIdFor(role));
-                roleCaches.remove(tenant.getTenantId());
+                roleSnapshots.remove(tenant.getTenantId());
             } catch (GraphException ex) {
                 warnings.add("Role was not assigned: " + ex.getMessage());
             }
@@ -337,7 +340,7 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
             String roleId = role.isEmpty() || "—".equals(role) ? null : roleIdFor(role);
             clearConfiguredRoles(tenant, userId);
             if (roleId != null) addRole(tenant, userId, roleId);
-            roleCaches.remove(tenant.getTenantId());
+            roleSnapshots.remove(tenant.getTenantId());
         }
         Map<String, Object> dto = new LinkedHashMap<String, Object>();
         dto.put("id", userId);
@@ -385,7 +388,7 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         // the role membership is being removed. Clear configured roles first
         // and retry briefly so deleting a just-demoted admin is reliable.
         clearConfiguredRoles(tenant, userId);
-        roleCaches.remove(tenant.getTenantId());
+        roleSnapshots.remove(tenant.getTenantId());
         for (int attempt = 0; attempt < 4; attempt++) {
             try {
                 String safeUserId = GraphInputValidator.validatePathSegment(userId, "userId");
@@ -524,40 +527,8 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
 
     @Override
     public Map<String, Object> privilegedUsers(int seqNo) {
-        TaOfficeInfo tenant = tenant(seqNo);
-        List<Map<String, Object>> rows = new ArrayList<Map<String, Object>>();
-        Map<String, Boolean> seen = new LinkedHashMap<String, Boolean>();
-        for (int i = 1; i <= 20; i++) {
-            Optional<TaMasterCd> opt = masterRepo.findById("SEARCH_ROLE_" + i);
-            if (!opt.isPresent()) continue;
-            String roleId = GraphInputValidator.validateUuid(opt.get().getCd(), "roleId");
-            String roleName = opt.get().getDecode();
-            Map<String, String> query = new LinkedHashMap<String, String>();
-            query.put("$select", "id,displayName,userPrincipalName,accountEnabled,usageLocation");
-            JsonNode response;
-            try {
-                response = graph.get(tenant, "/directoryRoles/roleTemplateId=" + roleId + "/members", query, false);
-            } catch (GraphException ex) {
-                if (ex.getStatus() == 404) continue;
-                throw ex;
-            }
-            for (JsonNode user : response.path("value")) {
-                String id = user.path("id").asText();
-                String key = id + "|" + roleName;
-                if (seen.containsKey(key)) continue;
-                seen.put(key, Boolean.TRUE);
-                Map<String, Object> dto = new LinkedHashMap<String, Object>();
-                dto.put("id", id);
-                dto.put("roleName", roleName);
-                dto.put("userPrincipalName", user.path("userPrincipalName").asText());
-                dto.put("displayName", user.path("displayName").asText());
-                dto.put("accountEnabled", user.path("accountEnabled").asBoolean());
-                dto.put("usageLocation", user.path("usageLocation").asText());
-                dto.put("initials", initials(user.path("displayName").asText()));
-                dto.put("color", COLORS[Math.abs(id.hashCode()) % COLORS.length]);
-                rows.add(dto);
-            }
-        }
+        RoleSnapshot snapshot = roleSnapshot(tenant(seqNo));
+        List<Map<String, Object>> rows = new ArrayList<Map<String, Object>>(snapshot.assignments);
         Map<String, Object> meta = new LinkedHashMap<String, Object>();
         meta.put("total", rows.size());
         return envelope(rows, meta);
@@ -1171,30 +1142,101 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
     }
 
     private Map<String, String> roleMap(TaOfficeInfo tenant) {
+        return roleSnapshot(tenant).roles;
+    }
+
+    /**
+     * Reads every activated directory role and its members. The old
+     * implementation only looked at four hard-coded role templates, so users
+     * with Exchange, SharePoint, Teams, or other administrator roles appeared
+     * as having no role.
+     */
+    private RoleSnapshot roleSnapshot(TaOfficeInfo tenant) {
         String key = tenant.getTenantId();
-        RoleCache cached = roleCaches.get(key);
         long now = System.currentTimeMillis();
-        if (cached != null && cached.expiresAt > now) return cached.roles;
+        RoleSnapshot cached = roleSnapshots.get(key);
+        if (cached != null && cached.expiresAt > now) return cached;
+
         Map<String, String> roles = new LinkedHashMap<String, String>();
-        for (int i = 1; i <= 20; i++) {
-            Optional<TaMasterCd> opt = masterRepo.findById("SEARCH_ROLE_" + i);
-            if (!opt.isPresent()) continue;
-            try {
-                String roleId = GraphInputValidator.validateUuid(opt.get().getCd(), "roleId");
-                Map<String, String> query = new LinkedHashMap<String, String>();
-                query.put("$select", "id");
-                JsonNode response = graph.get(tenant, "/directoryRoles/roleTemplateId=" + roleId + "/members", query, false);
-                for (JsonNode user : response.path("value")) {
-                    String id = user.path("id").asText();
-                    String existing = roles.get(id);
-                    roles.put(id, existing == null ? opt.get().getDecode() : existing + ", " + opt.get().getDecode());
+        List<Map<String, Object>> assignments = new ArrayList<Map<String, Object>>();
+        Set<String> seen = new HashSet<String>();
+        boolean loaded = false;
+
+        try {
+            Map<String, String> query = new LinkedHashMap<String, String>();
+            query.put("$select", "id,displayName,roleTemplateId");
+            JsonNode page = graph.get(tenant, "/directoryRoles", query, false);
+            loaded = true;
+            while (page != null) {
+                for (JsonNode role : page.path("value")) {
+                    String roleId = role.path("id").asText("");
+                    String roleName = role.path("displayName").asText("");
+                    if (roleId.isEmpty() || roleName.isEmpty()) continue;
+                    try {
+                        collectRoleMembers(tenant, "/directoryRoles/" + roleId + "/members",
+                                roleName, roles, assignments, seen);
+                    } catch (GraphException ignored) {
+                        // Keep the other roles available if one member query is denied.
+                    }
                 }
-            } catch (GraphException ignored) {
-                // missing permission or unassigned role; continue with other roles
+                String next = page.path("@odata.nextLink").asText("");
+                page = next.isEmpty() ? null : graph.getUrl(tenant, next, false);
+            }
+        } catch (GraphException ignored) {
+            loaded = false;
+        }
+
+        // Fallback for tenants where /directoryRoles cannot be read. This keeps
+        // the four configured roles usable instead of returning an empty list.
+        if (!loaded) {
+            for (int i = 1; i <= 20; i++) {
+                Optional<TaMasterCd> opt = masterRepo.findById("SEARCH_ROLE_" + i);
+                if (!opt.isPresent()) continue;
+                try {
+                    String roleId = GraphInputValidator.validateUuid(opt.get().getCd(), "roleId");
+                    collectRoleMembers(tenant, "/directoryRoles/roleTemplateId=" + roleId + "/members",
+                            opt.get().getDecode(), roles, assignments, seen);
+                } catch (GraphException ignored) {
+                    // missing permission or unassigned role
+                }
             }
         }
-        roleCaches.put(key, new RoleCache(roles, now + 60_000L));
-        return roles;
+
+        RoleSnapshot snapshot = new RoleSnapshot(roles, assignments, now + 60_000L);
+        roleSnapshots.put(key, snapshot);
+        return snapshot;
+    }
+
+    private void collectRoleMembers(TaOfficeInfo tenant, String path, String roleName,
+                                    Map<String, String> roles, List<Map<String, Object>> assignments,
+                                    Set<String> seen) {
+        Map<String, String> query = new LinkedHashMap<String, String>();
+        query.put("$select", "id,displayName,userPrincipalName,accountEnabled,usageLocation");
+        query.put("$top", "999");
+        JsonNode page = graph.get(tenant, path, query, false);
+        while (page != null) {
+            for (JsonNode user : page.path("value")) {
+                String id = user.path("id").asText("");
+                if (id.isEmpty()) continue;
+                String key = id + "|" + roleName;
+                if (seen.add(key)) {
+                    Map<String, Object> dto = new LinkedHashMap<String, Object>();
+                    dto.put("id", id);
+                    dto.put("roleName", roleName);
+                    dto.put("userPrincipalName", user.path("userPrincipalName").asText(""));
+                    dto.put("displayName", user.path("displayName").asText(""));
+                    dto.put("accountEnabled", user.path("accountEnabled").asBoolean());
+                    dto.put("usageLocation", user.path("usageLocation").asText(""));
+                    dto.put("initials", initials(user.path("displayName").asText("")));
+                    dto.put("color", COLORS[Math.abs(id.hashCode()) % COLORS.length]);
+                    assignments.add(dto);
+                }
+                String existing = roles.get(id);
+                roles.put(id, existing == null ? roleName : existing + ", " + roleName);
+            }
+            String next = page.path("@odata.nextLink").asText("");
+            page = next.isEmpty() ? null : graph.getUrl(tenant, next, false);
+        }
     }
 
     private Catalog licenseCatalog(TaOfficeInfo tenant) {
