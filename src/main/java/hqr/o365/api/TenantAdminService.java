@@ -7,11 +7,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import hqr.o365.dao.TaAppRptRepo;
@@ -155,30 +159,99 @@ public class TenantAdminService {
     }
 
     private Map<String, Object> validate(TaOfficeInfo tenant) {
-        tokenService.getToken(tenant);
-        Map<String, String> query = new LinkedHashMap<String, String>();
-        query.put("$select", "id,displayName,verifiedDomains");
-        JsonNode org = graph.get(tenant, "/organization", query, false);
-        JsonNode first = org.path("value").path(0);
-        if (first.isMissingNode() || first.isEmpty()) {
-            throw new GraphException(502, "GRAPH_ORG_MISSING", "Microsoft Graph returned no organization for this tenant");
+        try {
+            tokenService.getToken(tenant);
+            Map<String, String> query = new LinkedHashMap<String, String>();
+            query.put("$select", "id,displayName,verifiedDomains");
+            JsonNode org = graph.get(tenant, "/organization", query, false);
+            JsonNode first = org.path("value").path(0);
+            if (first.isMissingNode() || first.isEmpty()) {
+                throw new GraphException(502, "GRAPH_ORG_MISSING", "Microsoft Graph returned no organization for this tenant");
+            }
+            String primaryDomain = "";
+            for (JsonNode domain : first.path("verifiedDomains")) {
+                if (domain.path("isDefault").asBoolean(false)) {
+                    primaryDomain = domain.path("name").asText("");
+                    break;
+                }
+            }
+            if (primaryDomain.isEmpty() && first.path("verifiedDomains").size() > 0) {
+                primaryDomain = first.path("verifiedDomains").path(0).path("name").asText("");
+            }
+            Map<String, Object> data = new LinkedHashMap<String, Object>();
+            data.put("tenantId", tenant.getTenantId());
+            data.put("displayName", first.path("displayName").asText(""));
+            data.put("primaryDomain", primaryDomain);
+            data.put("organizationId", first.path("id").asText(""));
+            return data;
+        } catch (GraphException ex) {
+            // Keep the actionable Microsoft identity/Graph reason while
+            // preventing raw trace/correlation headers from being surfaced.
+            throw new GraphException(400, "INVALID_TENANT_CREDENTIALS", credentialFailure(ex));
         }
-        String primaryDomain = "";
-        for (JsonNode domain : first.path("verifiedDomains")) {
-            if (domain.path("isDefault").asBoolean(false)) {
-                primaryDomain = domain.path("name").asText("");
-                break;
+    }
+
+    private String credentialFailure(GraphException ex) {
+        String raw = ex.getMessage() == null ? "" : ex.getMessage();
+        String errorCode = "";
+        String description = raw;
+        JSONObject object = null;
+        try {
+            object = JSON.parseObject(raw);
+        } catch (Exception ignored) {
+            // Not a JSON error payload; use the raw message below.
+        }
+        if (object != null) {
+            Object nested = object.get("error");
+            if (nested instanceof JSONObject) {
+                JSONObject graphError = (JSONObject) nested;
+                errorCode = graphError.getString("code");
+                description = graphError.getString("message");
+            } else {
+                errorCode = object.getString("error");
+                description = object.getString("error_description");
             }
         }
-        if (primaryDomain.isEmpty() && first.path("verifiedDomains").size() > 0) {
-            primaryDomain = first.path("verifiedDomains").path(0).path("name").asText("");
+        if (description == null) description = "";
+        description = description.replaceAll("(?is)\\s*Trace ID:.*$", "")
+                .replaceAll("(?is)\\s*Correlation ID:.*$", "")
+                .trim();
+        if (description.length() > 500) description = description.substring(0, 500) + "…";
+
+        String aadsts = "";
+        Matcher matcher = Pattern.compile("AADSTS\\d+", Pattern.CASE_INSENSITIVE).matcher(description);
+        if (matcher.find()) aadsts = matcher.group().toUpperCase();
+
+        String reason;
+        if ("AADSTS7000215".equals(aadsts)) {
+            reason = "The client secret is invalid.";
+        } else if ("AADSTS7000222".equals(aadsts)) {
+            reason = "The client secret has expired.";
+        } else if ("AADSTS700016".equals(aadsts)) {
+            reason = "The application ID was not found in this tenant.";
+        } else if ("AADSTS90002".equals(aadsts)) {
+            reason = "The tenant ID or tenant domain was not found.";
+        } else if ("AADSTS7000218".equals(aadsts)) {
+            reason = "The application is not configured for client credentials.";
+        } else if ("AADSTS7000112".equals(aadsts)) {
+            reason = "The application is disabled.";
+        } else if ("AADSTS65001".equals(aadsts)) {
+            reason = "Application permissions have not been granted admin consent.";
+        } else if (ex.getStatus() == 403) {
+            reason = "The credentials were accepted, but Microsoft Graph denied the request. Check the required application permissions and admin consent.";
+        } else if (ex.getStatus() == 404) {
+            reason = "Microsoft Graph could not find the tenant resource. Check the tenant ID.";
+        } else if (!description.isEmpty()) {
+            reason = description;
+        } else if (!errorCode.isEmpty()) {
+            reason = "Microsoft returned " + errorCode + ".";
+        } else {
+            reason = "Microsoft rejected the tenant credentials.";
         }
-        Map<String, Object> data = new LinkedHashMap<String, Object>();
-        data.put("tenantId", tenant.getTenantId());
-        data.put("displayName", first.path("displayName").asText(""));
-        data.put("primaryDomain", primaryDomain);
-        data.put("organizationId", first.path("id").asText(""));
-        return data;
+        if (!errorCode.isEmpty() && !description.toLowerCase().contains(errorCode.toLowerCase())) {
+            reason = errorCode + ": " + reason;
+        }
+        return reason;
     }
 
     private TaOfficeInfo tenant(int seqNo) {
