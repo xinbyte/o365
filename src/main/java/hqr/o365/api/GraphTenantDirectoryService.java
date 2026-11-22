@@ -1212,7 +1212,6 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
                                     Set<String> seen) {
         Map<String, String> query = new LinkedHashMap<String, String>();
         query.put("$select", "id,displayName,userPrincipalName,accountEnabled,usageLocation");
-        query.put("$top", "999");
         JsonNode page = graph.get(tenant, path, query, false);
         while (page != null) {
             for (JsonNode user : page.path("value")) {

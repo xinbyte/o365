@@ -10,6 +10,8 @@
 - One-click background sync for all tenants from the dashboard.
 - Tenant metric sync now records the primary domain returned by Microsoft Graph
   and uses it in tenant lists after the next sync.
+- User lists and the privileged-roles view now include every activated Entra ID
+  directory role, not only the four static role templates.
 
 ## 2.0.0
 
