@@ -6,6 +6,7 @@ import { AlertGlyph, DomainGlyph, LicenseGlyph, ShieldGlyph, TenantGlyph, UsersG
 import { bytes, nf, pct } from '../lib/format'
 import { useAuditEvents, useData, usePortfolioHistory, usePortfolioUsage } from '../lib/data'
 import { useAuth } from '../lib/auth'
+import { useLanguage } from '../lib/i18n'
 import { useTenant } from '../lib/tenant'
 import { useToast } from '../lib/toast'
 import type { Alert, Job } from '../types'
@@ -19,6 +20,7 @@ export default function DashboardPage() {
   const { history: portfolioHistory, loading: historyLoading, error: historyError } = usePortfolioHistory(historyDays)
   const { events: auditItems, loading: auditLoading } = useAuditEvents({ size: 6 })
   const { canWrite } = useAuth()
+  const { t } = useLanguage()
   const { current } = useTenant()
   const { push } = useToast()
   const [refreshing, setRefreshing] = useState(false)
@@ -61,13 +63,13 @@ export default function DashboardPage() {
     try {
       const result = await apiPost<{ data: Job }>('/tenants/sync-all', {})
       push({
-        title: 'Sync all queued',
-        detail: `Job ${result.data.id.slice(0, 8)} is running. Track progress in Operations → Job Center.`,
+        title: t('Sync all queued'),
+        detail: t('Job {id} is running. Track progress in Operations → Job Center.', { id: result.data.id.slice(0, 8) }),
       })
     } catch (err) {
       push({
-        title: 'Sync all failed to start',
-        detail: err instanceof Error ? err.message : 'The backend rejected the request.',
+        title: t('Sync all failed to start'),
+        detail: err instanceof Error ? err.message : t('The backend rejected the request.'),
         tone: 'danger',
       })
     } finally {
@@ -89,8 +91,8 @@ export default function DashboardPage() {
               <option value={30}>Last 30 days</option>
               <option value={90}>Last 90 days</option>
             </select>
-            <button className="btn btn-secondary btn-sm" onClick={() => void syncAllTenants()} disabled={syncingAll || !canWrite || tenants.length === 0} title={canWrite ? 'Queue a Microsoft Graph metric sync for every tenant' : 'Read-only role'}><RotateCw size={15} className={syncingAll ? 'spin' : undefined} /> {syncingAll ? 'Queueing…' : 'Sync all'}</button>
-            <button className="btn btn-secondary btn-sm" onClick={refreshDashboard} disabled={refreshing}><RefreshCw size={15} className={refreshing ? 'spin' : undefined} /> {refreshing ? 'Refreshing…' : 'Refresh'}</button>
+            <button className="btn btn-secondary btn-sm" onClick={() => void syncAllTenants()} disabled={syncingAll || !canWrite || tenants.length === 0} title={canWrite ? t('Queue a Microsoft Graph metric sync for every tenant') : t('Read-only role')}><RotateCw size={15} className={syncingAll ? 'spin' : undefined} /> {syncingAll ? t('Queueing…') : t('Sync all')}</button>
+            <button className="btn btn-secondary btn-sm" onClick={refreshDashboard} disabled={refreshing}><RefreshCw size={15} className={refreshing ? 'spin' : undefined} /> {refreshing ? t('Refreshing…') : t('Refresh')}</button>
             <button className="btn btn-primary btn-sm" onClick={() => navigate('/tenants?create=1')} disabled={!canWrite} title={canWrite ? undefined : 'Read-only role'}><Plus size={15} /> Add tenant</button>
           </>
         }

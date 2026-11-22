@@ -9,9 +9,12 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletionService;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorCompletionService;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import jakarta.annotation.PreDestroy;
 
@@ -37,6 +40,7 @@ public class JobService {
     @Autowired private AuditService audit;
 
     private final ExecutorService executor = Executors.newFixedThreadPool(2);
+    private final ExecutorService syncExecutor = Executors.newFixedThreadPool(4);
     private final Set<String> cancelRequests = ConcurrentHashMap.newKeySet();
 
     public TaJob submit(String type, String tenantId, Map<String, Object> payload) {
@@ -141,20 +145,34 @@ public class JobService {
                 }
                 job.setTotal(seqNos.size());
                 int done = 0;
-                for (Integer seqNo : seqNos) {
-                    if (cancelRequests.contains(id)) break;
-                    try {
-                        directory.refreshMetrics(seqNo);
-                        succeeded++;
-                    } catch (Exception ex) {
-                        failed++;
-                        error = ex.getMessage();
+                if (!seqNos.isEmpty()) {
+                    // Each tenant has its own app credentials and token cache.
+                    // Four tenants in flight keeps Graph work moving without
+                    // exhausting the small H2 connection pool.
+                    CompletionService<Integer> completion = new ExecutorCompletionService<Integer>(syncExecutor);
+                    for (Integer seqNo : seqNos) {
+                        completion.submit(() -> {
+                            directory.refreshMetrics(seqNo);
+                            return seqNo;
+                        });
                     }
-                    done++;
-                    job.setProgress(percent(done, seqNos.size()));
-                    job.setSucceeded(succeeded);
-                    job.setFailed(failed);
-                    repo.save(job);
+                    for (int i = 0; i < seqNos.size(); i++) {
+                        if (cancelRequests.contains(id)) break;
+                        try {
+                            Future<Integer> finished = completion.take();
+                            finished.get();
+                            succeeded++;
+                        } catch (Exception ex) {
+                            failed++;
+                            Throwable cause = ex.getCause() == null ? ex : ex.getCause();
+                            error = cause.getMessage();
+                        }
+                        done++;
+                        job.setProgress(percent(done, seqNos.size()));
+                        job.setSucceeded(succeeded);
+                        job.setFailed(failed);
+                        repo.save(job);
+                    }
                 }
             } else if ("report.health".equals(job.getType())) {
                 List<Integer> seqNos = integers(payload.get("seqNos"));
@@ -254,5 +272,6 @@ public class JobService {
     @PreDestroy
     public void shutdown() {
         executor.shutdownNow();
+        syncExecutor.shutdownNow();
     }
 }
