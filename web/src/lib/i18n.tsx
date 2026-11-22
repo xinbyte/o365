@@ -248,6 +248,8 @@ const zh: Record<string, string> = {
   'Single admin': '仅一个管理员',
   'Suspended': '已暂停',
   'SPO down': 'SPO 不可用',
+  'No SPO subscription': '无 SharePoint 订阅',
+  'No subscription': '无订阅',
   'Expired': '已过期',
 
   // Tenant detail

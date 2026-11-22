@@ -95,7 +95,11 @@ export default function TenantOverviewPage() {
       value: !secretKnown ? 'Unknown — Application.Read.All may be missing' : !secretConfigured ? 'No client secret configured' : tenant.secretDays < 0 ? `Expired ${Math.abs(tenant.secretDays)}d ago` : tenant.secretDays > 365 ? `${tenant.secretEndDate?.slice(0, 10)} · ${tenant.secretDays} days left` : `${tenant.secretDays} days left`,
       score: !secretKnown ? 10 : !secretConfigured ? 0 : tenant.secretDays < 0 ? 0 : tenant.secretDays < 7 ? 6 : tenant.secretDays < 30 ? 14 : 20,
     },
-    { ...factorDefinitions[2], value: tenant.tags.includes('SPO down') ? 'Unavailable' : 'Available', score: tenant.tags.includes('SPO down') ? 0 : 15 },
+    {
+      ...factorDefinitions[2],
+      value: tenant.tags.includes('SPO down') ? 'Unavailable' : tenant.tags.includes('No SPO subscription') ? 'No subscription' : 'Available',
+      score: tenant.tags.includes('SPO down') ? 0 : 15,
+    },
     { ...factorDefinitions[3], value: tenant.licenseTotal === 0 ? 'No subscribed seats' : `${licensePct}% utilized`, score: tenant.licenseTotal === 0 ? 10 : licensePct > 95 ? 7 : licensePct >= 85 ? 12 : 15 },
     { ...factorDefinitions[4], value: `${tenant.domainsVerified}/${tenant.domainsTotal} verified`, score: tenant.domainsVerified === tenant.domainsTotal ? 10 : 5 },
     { ...factorDefinitions[5], value: tenant.appId && tenant.hasSecret ? 'Tenant credentials configured' : 'Missing tenant app or secret', score: tenant.appId && tenant.hasSecret ? 10 : 0 },

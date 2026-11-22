@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -551,16 +552,36 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
 
         int licenseUsed = 0;
         int licenseTotal = 0;
+        boolean skuDataAvailable = false;
+        boolean sharePointSubscribed = false;
         Set<String> licenseScope = splitValues(tenant.getLicenseUsageSkuIds());
         try {
-            JsonNode skus = graph.get(tenant, "/subscribedSkus", null, false);
+            Map<String, String> skuQuery = new LinkedHashMap<String, String>();
+            skuQuery.put("$select", "skuId,skuPartNumber,consumedUnits,prepaidUnits,servicePlans,capabilityStatus");
+            JsonNode skus = graph.get(tenant, "/subscribedSkus", skuQuery, false);
+            skuDataAvailable = true;
             for (JsonNode sku : skus.path("value")) {
+                String capability = sku.path("capabilityStatus").asText("");
+                if (!"Suspended".equalsIgnoreCase(capability) && !"Disabled".equalsIgnoreCase(capability)) {
+                    for (JsonNode plan : sku.path("servicePlans")) {
+                        String planName = plan.path("servicePlanName").asText("").toUpperCase(Locale.ROOT);
+                        String planStatus = plan.path("provisioningStatus").asText("");
+                        if (planName.contains("SHAREPOINT")
+                                && !planName.contains("WAC")
+                                && !"Disabled".equalsIgnoreCase(planStatus)
+                                && !"Suspended".equalsIgnoreCase(planStatus)) {
+                            sharePointSubscribed = true;
+                            break;
+                        }
+                    }
+                }
                 String skuId = sku.path("skuId").asText("");
                 if (!licenseScope.isEmpty() && !licenseScope.contains(skuId)) continue;
                 licenseUsed += sku.path("consumedUnits").asInt(0);
                 licenseTotal += sku.path("prepaidUnits").path("enabled").asInt(0);
             }
         } catch (GraphException ignored) {
+            // Keep license metrics available even when SKU details are denied.
         }
 
         int domainsVerified = 0;
@@ -583,11 +604,16 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         } catch (GraphException ignored) {
         }
 
-        String spo = "Available";
-        try {
-            graph.get(tenant, "/sites/root/drive/root/permissions", null, false);
-        } catch (GraphException ignored) {
-            spo = "Unavailable";
+        String spo;
+        if (skuDataAvailable && !sharePointSubscribed) {
+            spo = "NoSubscription";
+        } else {
+            spo = "Available";
+            try {
+                graph.get(tenant, "/sites/root/drive/root/permissions", null, false);
+            } catch (GraphException ignored) {
+                spo = "Unavailable";
+            }
         }
 
         SecretInfo secret = appSecret(tenant);

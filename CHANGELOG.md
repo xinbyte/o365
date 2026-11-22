@@ -4,6 +4,8 @@
 
 ### Added
 
+- Tenant health now distinguishes SharePoint Online being unavailable from a
+  tenant that has no SharePoint subscription plan.
 - Tenant archive and restore actions. Archived tenants are hidden from the
   dashboard, tenant switcher, bulk sync, notifications, and usage portfolio,
   while retaining their stored credentials and metrics for later restore.

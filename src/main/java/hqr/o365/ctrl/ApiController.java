@@ -1007,6 +1007,7 @@ public class ApiController {
             } else {
                 for (Object tagObject : (List<?>) dto.get("tags")) {
                     String tag = String.valueOf(tagObject);
+                    if ("No SPO subscription".equals(tag)) continue;
                     tags.add(tag);
                     if (tag.contains("No admin") || tag.contains("Secret expired") || tag.contains("SPO down")) severity = "critical";
                     else if (tag.contains("Single admin") || tag.contains("Secret expiring")
@@ -1246,6 +1247,7 @@ public class ApiController {
         boolean secretKnown = m != null && Boolean.TRUE.equals(m.getSecretKnown());
         String status = m == null ? "Unknown" : m.getStatus();
         boolean spoDown = m != null && "Unavailable".equalsIgnoreCase(String.valueOf(m.getSpo()));
+        boolean spoNoSubscription = m != null && "NoSubscription".equalsIgnoreCase(String.valueOf(m.getSpo()));
         int score = metricsAvailable ? health(m, tenant, admins, secretDays, secretKnown, spoDown) : 0;
         List<String> tags = new ArrayList<String>();
         if (!metricsAvailable) {
@@ -1258,6 +1260,7 @@ public class ApiController {
             else if (secretDays < 0) tags.add("Secret expired");
             else if (secretDays < 30) tags.add("Secret expiring");
             if (spoDown) tags.add("SPO down");
+            else if (spoNoSubscription) tags.add("No SPO subscription");
             if (m.getLicenseTotal() > 0 && m.getLicenseUsed() * 100 / m.getLicenseTotal() >= 90) tags.add("License exhausted");
             if (m.getDomainsTotal() > 0 && m.getDomainsVerified() < m.getDomainsTotal()) tags.add("Domain unverified");
             if (tags.isEmpty()) tags.add("Healthy");
