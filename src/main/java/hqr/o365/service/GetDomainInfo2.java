@@ -20,7 +20,7 @@ import hqr.o365.domain.TaOfficeInfo;
 
 @Service
 public class GetDomainInfo2 {
-	private RestTemplate restTemplate = new RestTemplate();
+	private RestTemplate restTemplate = RestTemplateFactory.create(null);
 	
 	@Autowired
 	private TaOfficeInfoRepo repo;

@@ -316,9 +316,9 @@ export default function AppShell() {
             <span className="env-version">v2.0.0</span>
           </div>
           <div className="sidebar-user">
-            <Avatar initials={(user?.username ?? 'MC').slice(0, 2).toUpperCase()} color="#5C2D91" size="sm" />
+            <Avatar initials={(user?.username ?? '?').slice(0, 2).toUpperCase()} color="#5C2D91" size="sm" />
             <span>
-              <strong>{user?.username ?? 'Mia Chen'}</strong>
+              <strong>{user?.username ?? '—'}</strong>
               <small>{source === 'backend' ? `Backend · ${role}` : 'Mock session'}</small>
             </span>
             {source === 'backend' ? (

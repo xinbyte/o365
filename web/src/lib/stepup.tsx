@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { apiPost, STEP_UP_EVENT } from '../api/client'
+import { apiPost, STEP_UP_CANCELLED_EVENT, STEP_UP_COMPLETED_EVENT, STEP_UP_EVENT } from '../api/client'
 import { Modal } from '../components/ui'
 import { useToast } from './toast'
 
@@ -21,6 +21,7 @@ export function StepUpProvider({ children }: { children: ReactNode }) {
     setOpen(false)
     setPassword('')
     setError('')
+    window.dispatchEvent(new CustomEvent(STEP_UP_CANCELLED_EVENT))
   }
 
   const submit = async () => {
@@ -31,7 +32,8 @@ export function StepUpProvider({ children }: { children: ReactNode }) {
       await apiPost('/auth/step-up', { password })
       setPassword('')
       setOpen(false)
-      push({ title: 'Step-up verified', detail: 'Retry the action within 5 minutes.' })
+      window.dispatchEvent(new CustomEvent(STEP_UP_COMPLETED_EVENT))
+      push({ title: 'Step-up verified', detail: 'Re-authentication is valid for 5 minutes.' })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Re-authentication failed.')
     } finally {

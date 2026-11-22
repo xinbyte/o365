@@ -4,7 +4,7 @@ import { useTheme, type ThemeMode } from '../lib/theme'
 import { useLanguage, type Lang } from '../lib/i18n'
 import { useSettings } from '../lib/data'
 import { useAuth } from '../lib/auth'
-import { requestStepUp } from '../api/client'
+import { apiPost, requestStepUp } from '../api/client'
 import { useToast } from '../lib/toast'
 import { Badge, Card, CardHeader, Modal, PageHeader } from '../components/ui'
 import PlatformUsersCard from '../components/PlatformUsersCard'
@@ -25,6 +25,11 @@ export default function SettingsPage() {
   const [draft, setDraft] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [resetOpen, setResetOpen] = useState(false)
+  const [passwordOpen, setPasswordOpen] = useState(false)
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [passwordError, setPasswordError] = useState('')
 
   const items = settings?.items ?? []
   const byKey = useMemo(() => new Map(items.map((item) => [item.key, item])), [items])
@@ -44,6 +49,31 @@ export default function SettingsPage() {
       setEditorOpen(false)
     } catch (err) {
       push({ title: 'Settings save failed', detail: err instanceof Error ? err.message : 'The backend rejected the update.', tone: 'danger' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const changePassword = async () => {
+    setPasswordError('')
+    if (!currentPassword || !newPassword) {
+      setPasswordError('Current and new passwords are required.')
+      return
+    }
+    if (newPassword !== confirmPassword) {
+      setPasswordError('New passwords do not match.')
+      return
+    }
+    setBusy(true)
+    try {
+      await apiPost('/auth/password', { currentPassword, newPassword })
+      setPasswordOpen(false)
+      setCurrentPassword('')
+      setNewPassword('')
+      setConfirmPassword('')
+      push({ title: 'Password changed', detail: 'The encryption key was re-wrapped with the new password.' })
+    } catch (err) {
+      setPasswordError(err instanceof Error ? err.message : 'Unable to change the password.')
     } finally {
       setBusy(false)
     }
@@ -122,6 +152,7 @@ export default function SettingsPage() {
           <div className="settings-list">
             <div className="setting-row"><div><strong>Your platform role</strong><span>ADMIN can manage settings and secrets; OPERATOR can run tenant writes; VIEWER is read-only</span></div><Badge tone={role === 'ADMIN' ? 'success' : role === 'OPERATOR' ? 'info' : 'neutral'}>{role}</Badge></div>
             <div className="setting-row"><div><strong>Step-up authentication</strong><span>Required for secrets, tenant deletion, domain deletion, settings reset, and platform role changes</span></div><button className="btn btn-secondary btn-sm" onClick={requestStepUp}>Verify password</button></div>
+            <div className="setting-row"><div><strong>Administrator password</strong><span>Change the password that unwraps the encryption key</span></div><button className="btn btn-secondary btn-sm" onClick={() => setPasswordOpen(true)}>Change password</button></div>
             <div className="setting-row"><div><strong>Session idle timeout</strong><span>Sign out inactive sessions</span></div><span>Server default</span></div>
             <div className="setting-row"><div><strong>Audit retention</strong><span>Automatic purge after 90 days</span></div><span>Database</span></div>
           </div>
@@ -163,6 +194,8 @@ export default function SettingsPage() {
             <label className="field" key={item.key}>
               <span>{item.key}{item.sensitive ? ' · sensitive' : ''}</span>
               <input
+                type={item.sensitive ? 'password' : 'text'}
+                autoComplete={item.sensitive ? 'new-password' : undefined}
                 value={draft[item.key] ?? item.value}
                 onChange={(event) => setDraft((current) => ({ ...current, [item.key]: event.target.value }))}
                 placeholder={item.sensitive ? 'Leave masked to keep current value' : ''}
@@ -170,6 +203,24 @@ export default function SettingsPage() {
             </label>
           ))}
         </div>
+      </Modal>
+
+      <Modal
+        open={passwordOpen}
+        title="Change administrator password"
+        onClose={() => { if (!busy) { setPasswordOpen(false); setCurrentPassword(''); setNewPassword(''); setConfirmPassword(''); setPasswordError('') } }}
+        footer={
+          <>
+            <button className="btn btn-secondary btn-sm" onClick={() => { setPasswordOpen(false); setCurrentPassword(''); setNewPassword(''); setConfirmPassword(''); setPasswordError('') }} disabled={busy}>Cancel</button>
+            <button className="btn btn-primary btn-sm" onClick={changePassword} disabled={busy || !currentPassword || !newPassword || !confirmPassword}>{busy ? 'Changing…' : 'Change password'}</button>
+          </>
+        }
+      >
+        <p className="modal-copy">The encryption key is re-wrapped with the new password. Use this before exposing the panel outside a trusted network.</p>
+        <label className="field field-full"><span>Current password</span><input type="password" autoComplete="current-password" value={currentPassword} onChange={(event) => setCurrentPassword(event.target.value)} /></label>
+        <label className="field field-full"><span>New password</span><input type="password" autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} /></label>
+        <label className="field field-full"><span>Confirm new password</span><input type="password" autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} /></label>
+        {passwordError ? <div className="form-error">{passwordError}</div> : null}
       </Modal>
 
       <Modal

@@ -454,6 +454,7 @@ export function ApplicationsPage() {
   const [createName, setCreateName] = useState('')
   const [createdApp, setCreatedApp] = useState<{ secretText: string; displayName: string; endDateTime: string; appId: string } | null>(null)
   const [createBusy, setCreateBusy] = useState(false)
+  const [rotateBusy, setRotateBusy] = useState('')
   const [credentialsApp, setCredentialsApp] = useState<(typeof applications)[number] | null>(null)
 
   const secretLabel = (app: (typeof applications)[number]) => {
@@ -577,14 +578,23 @@ export function ApplicationsPage() {
   }
 
   const rotate = async (app: (typeof applications)[number]) => {
-    if (!IS_BACKEND) return
+    if (!IS_BACKEND || rotateBusy) return
     if (!window.confirm(`Rotate a new client secret for ${app.name}? The new secret will replace the stored tenant credential.`)) return
+    setRotateBusy(app.appId)
     try {
-      await apiPost(`/tenants/${current.id}/applications/${app.appId}/rotate-secret`)
-      push({ title: 'Secret rotated', detail: 'The new secret was stored; the value is never returned by the API.' })
+      const result = await apiPost<{ data: { secretText: string; secretEndDate: string } }>(`/tenants/${current.id}/applications/${app.appId}/rotate-secret`)
+      setSecretApp(app)
+      setNewSecret({
+        secretText: result.data.secretText,
+        displayName: `Rotated secret for ${app.name}`,
+        endDateTime: result.data.secretEndDate,
+      })
+      push({ title: 'Secret rotated', detail: 'Copy the new secret now.' })
       await refresh()
     } catch (err) {
       push({ title: 'Secret rotation failed', detail: err instanceof Error ? err.message : 'Microsoft Graph rejected the request.', tone: 'danger' })
+    } finally {
+      setRotateBusy('')
     }
   }
 
@@ -635,7 +645,7 @@ export function ApplicationsPage() {
               <div className="app-card-actions">
                 {app.configuredApp ? <button className="btn btn-secondary btn-sm" onClick={validate} disabled={!canWrite} title={canWrite ? "Validate the stored tenant credentials, not this application's permissions" : 'Read-only role'}><RotateCw size={14} /> Validate tenant</button> : null}
                 <button className="btn btn-secondary btn-sm" onClick={() => openAddSecret(app)} disabled={!isAdmin} title={isAdmin ? undefined : 'Administrator role required'}><Plus size={14} /> Add secret</button>
-                <button className="btn btn-secondary btn-sm" onClick={() => rotate(app)} disabled={!isAdmin} title={isAdmin ? undefined : 'Administrator role required'}><KeyRound size={14} /> Rotate secret</button>
+                <button className="btn btn-secondary btn-sm" onClick={() => void rotate(app)} disabled={!isAdmin || Boolean(rotateBusy)} title={isAdmin ? undefined : 'Administrator role required'}><KeyRound size={14} /> Rotate secret</button>
                 <button className="btn btn-secondary btn-sm" onClick={() => setCredentialsApp(app)} disabled={!isAdmin} title={isAdmin ? undefined : 'Administrator role required'}><KeyRound size={14} /> Secrets</button>
                 {!app.configuredApp ? <button className="btn btn-danger btn-sm" onClick={() => void deleteApplication(app)} disabled={!isAdmin} title={isAdmin ? 'Delete this application registration' : 'Administrator role required'}><Trash2 size={14} /> Delete app</button> : null}
               </div>

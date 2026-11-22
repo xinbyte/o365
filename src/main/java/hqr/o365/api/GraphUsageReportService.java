@@ -9,6 +9,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -26,16 +27,37 @@ import hqr.o365.graph.GraphException;
 @Service
 public class GraphUsageReportService {
 
+    private static final long CACHE_MILLIS = 10 * 60 * 1000L;
+
     @Autowired private TaOfficeInfoRepo tenantRepo;
     @Autowired private GraphClient graph;
 
+    private final Map<String, CachedUsage> usageCache = new ConcurrentHashMap<String, CachedUsage>();
+
+    private static final class CachedUsage {
+        private final Map<String, Object> data;
+        private final long expiresAt;
+
+        private CachedUsage(Map<String, Object> data, long expiresAt) {
+            this.data = data;
+            this.expiresAt = expiresAt;
+        }
+    }
+
     public Map<String, Object> summary(int seqNo) {
         TaOfficeInfo tenant = tenant(seqNo);
+        String cacheKey = tenant.getTenantId() == null ? String.valueOf(seqNo) : tenant.getTenantId();
+        long now = System.currentTimeMillis();
+        CachedUsage cached = usageCache.get(cacheKey);
+        if (cached != null && cached.expiresAt > now) {
+            return Collections.singletonMap("data", cached.data);
+        }
         Map<String, Object> data = new LinkedHashMap<String, Object>();
         data.put("scope", "tenant");
         data.put("mailbox", safely(() -> mailbox(tenant)));
         data.put("oneDrive", safely(() -> oneDrive(tenant)));
         data.put("sharePoint", safely(() -> sharePoint(tenant)));
+        usageCache.put(cacheKey, new CachedUsage(data, now + CACHE_MILLIS));
         return Collections.singletonMap("data", data);
     }
 

@@ -34,7 +34,12 @@ public class AuditService {
         event.setResult(result);
         event.setDetail(detail == null ? "" : detail);
         event.setCreatedAt(new Date());
-        repo.save(event);
+        try {
+            repo.save(event);
+        } catch (RuntimeException ignored) {
+            // Audit persistence must never turn an already-applied operation
+            // into a 500 and invite a duplicate retry.
+        }
     }
 
     private String actor() {

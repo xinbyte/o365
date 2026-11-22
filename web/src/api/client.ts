@@ -12,10 +12,53 @@ export class ApiError extends Error {
 }
 
 export const STEP_UP_EVENT = 'o365:step-up-required'
+export const STEP_UP_COMPLETED_EVENT = 'o365:step-up-completed'
+export const STEP_UP_CANCELLED_EVENT = 'o365:step-up-cancelled'
 export const AUTH_EXPIRED_EVENT = 'o365:auth-expired'
+
+interface StepUpWaiter {
+  resolve: () => void
+  reject: (error: ApiError) => void
+}
+
+const stepUpWaiters = new Set<StepUpWaiter>()
+
+window.addEventListener(STEP_UP_COMPLETED_EVENT, () => {
+  for (const waiter of stepUpWaiters) waiter.resolve()
+  stepUpWaiters.clear()
+})
+window.addEventListener(STEP_UP_CANCELLED_EVENT, () => {
+  for (const waiter of stepUpWaiters) {
+    waiter.reject(new ApiError(403, 'Re-authentication canceled', 'STEP_UP_CANCELLED'))
+  }
+  stepUpWaiters.clear()
+})
+window.addEventListener(AUTH_EXPIRED_EVENT, () => {
+  for (const waiter of stepUpWaiters) {
+    waiter.reject(new ApiError(401, 'Session expired', 'SESSION_INVALID'))
+  }
+  stepUpWaiters.clear()
+})
 
 export function requestStepUp() {
   window.dispatchEvent(new CustomEvent(STEP_UP_EVENT))
+}
+
+function waitForStepUp(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    stepUpWaiters.add({ resolve, reject })
+    window.dispatchEvent(new CustomEvent(STEP_UP_EVENT))
+  })
+}
+
+async function errorCode(response: Response): Promise<string | undefined> {
+  try {
+    const text = await response.clone().text()
+    if (!text) return undefined
+    return JSON.parse(text)?.error?.code
+  } catch {
+    return undefined
+  }
 }
 
 async function parseResponse<T>(response: Response): Promise<T> {
@@ -28,10 +71,7 @@ async function parseResponse<T>(response: Response): Promise<T> {
   }
   if (!response.ok) {
     const code = body?.error?.code
-    if (response.status === 403 && code === 'STEP_UP_REQUIRED') {
-      window.dispatchEvent(new CustomEvent(STEP_UP_EVENT))
-    }
-    if (response.status === 401) {
+    if (response.status === 401 && (code === 'UNAUTHORIZED' || code === 'SESSION_INVALID')) {
       window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT))
     }
     throw new ApiError(response.status, body?.error?.message ?? response.statusText, code)
@@ -39,7 +79,7 @@ async function parseResponse<T>(response: Response): Promise<T> {
   return body as T
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function request<T>(path: string, init?: RequestInit, allowStepUp = true): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
     credentials: 'include',
     ...init,
@@ -49,6 +89,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       ...(init?.headers ?? {}),
     },
   })
+  if (allowStepUp && response.status === 403 && await errorCode(response) === 'STEP_UP_REQUIRED') {
+    await waitForStepUp()
+    return request<T>(path, init, false)
+  }
   return parseResponse<T>(response)
 }
 
@@ -68,12 +112,16 @@ export function apiDelete<T>(path: string) {
   return request<T>(path, { method: 'DELETE' })
 }
 
-export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
+export async function apiUpload<T>(path: string, form: FormData, allowStepUp = true): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, {
     method: 'POST',
     credentials: 'include',
     body: form,
     headers: { Accept: 'application/json' },
   })
+  if (allowStepUp && response.status === 403 && await errorCode(response) === 'STEP_UP_REQUIRED') {
+    await waitForStepUp()
+    return apiUpload<T>(path, form, false)
+  }
   return parseResponse<T>(response)
 }

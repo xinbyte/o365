@@ -30,7 +30,9 @@ docker compose -f deploy/docker-compose.yml config
 ## 2. 源码与凭据检查
 
 - 仓库当前树和 Git 历史中没有真实密钥、Token、私钥库、个人邮箱或租户管理员账号。
-- 没有提交 `.env`、`*.p12`、`*.jks`、`*.key`、`*.pem`、数据库文件或备份。
+- 不要在旧历史仍包含 `apps.csv`、`hqr.jks` 或真实租户凭据时把仓库/tags 推送到公开 GitHub。
+- 如果要发布公开仓库，请从当前干净源码快照创建全新历史，或先完成敏感历史清理和凭据轮换。
+- 没有提交 `.env`、`apps.csv`、`export_app_info.csv`、`*.p12`、`*.jks`、`*.key`、`*.pem`、数据库文件或备份。
 - Settings 中的敏感值不会被导出到日志或前端。
 - 首次初始化完成后确认 `GLOBAL_REG=N`。
 - 新建 Microsoft 365 用户必须提供独立密码，不再使用共享默认密码。
@@ -65,7 +67,9 @@ docker compose -f deploy/docker-compose.yml up -d
   - 租户归档、归档列表、取消归档，以及首页/历史/通知排除；
   - O365 v1 CSV 预览和导入；
   - 用户列表与管理员列表显示全部已激活目录角色；
-  - 有订阅但 SPO 不可用与无 SPO 订阅两种状态。
+  - 有订阅但 SPO 不可用与无 SPO 订阅两种状态；
+  - 空库首次启动后 `ta_master_cd` 已包含 `SEARCH_ROLE_*` 和报告配置；
+  - 租户 Usage 页面能读取 Graph 使用报告，而不是全部显示不可用。
 - 确认 `latest` 指向本次发布版本，而不是旧镜像。
 - 记录镜像 digest、Git commit 和回滚镜像 tag。
 

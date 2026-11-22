@@ -40,6 +40,8 @@
   Reverse-proxy deployments must explicitly enable both.
 - Default persistence is a host bind mount at `./data`, not a Docker named
   volume.
+- Installation examples and Compose pin `xinb/o365:2.0.0` instead of the mutable
+  `latest` tag; `latest` is still published for convenience.
 - Fixed the frontend mock data directory being ignored by Git, which broke clean
   clones and Docker builds.
 - Removed internal planning notes, historical status logs, and the WeChat setup
@@ -62,6 +64,28 @@
   Teams, and Helpdesk Administrator.
 - Fixed the unsupported `$top` parameter that caused directory role member
   queries to return no roles.
+- Fixed Graph usage-report downloads by following the report redirect and added
+  finite connect/read timeouts to Graph, identity, WeChat, and invitation HTTP
+  clients.
+- Fixed first-boot seed initialization so `ta_master_cd` is populated on a clean
+  database without requiring a second restart.
+- Serialized same-tenant metric syncs, protected active jobs from delete/retry,
+  cached portfolio usage summaries, raised the H2 pool default, and added a
+  global per-IP login rate limit.
+- Fixed step-up and secret-reveal password errors incorrectly expiring the
+  session. Step-up-protected actions now retry automatically after verification.
+- Restricted Microsoft 365 user creation and directory-role changes to
+  administrators with step-up confirmation.
+- Preserved the stored admin email when editing a tenant, blocked archiving the
+  last active tenant, and fixed new-user UPNs for `*.onmicrosoft.com` tenants.
+- Added an administrator password-change form and translated the O365 v1 import
+  workflow, sync/archive messages, and other new controls.
+- Masked sensitive settings `decode` values, cleared transient password state on
+  modal close, and recovered one-time secrets returned by non-configured app
+  rotation.
+- Added non-root startup hardening (umask), TLS SAN generation, bundled license
+  notices, and broader Docker/build-context ignores for credential exports and
+  local agent files.
 - Fixed E3 student license friendly names.
 - Fixed tenant switching so the current page is preserved.
 - Fixed tenant edit access on the detail page and aligned it with ADMIN-only

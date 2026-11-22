@@ -44,7 +44,7 @@ import hqr.o365.service.ValidateAppInfo;
 @Service
 public class ScanAppStatusService implements SchedulingConfigurer{
 	
-	private RestTemplate restTemplate = new RestTemplate();
+	private RestTemplate restTemplate = RestTemplateFactory.create(null);
 	
 	private String cron = "0 0 4 */2 * ?";
 

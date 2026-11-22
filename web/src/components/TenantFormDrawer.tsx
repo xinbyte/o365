@@ -56,7 +56,7 @@ export default function TenantFormDrawer({
       appId: tenant.appId ?? '',
       secretId: '',
       domain: tenant.domain,
-      adminEmail: '',
+      adminEmail: tenant.adminEmail ?? '',
       activate: false,
     } : empty)
   }, [open, mode, tenant])
@@ -90,7 +90,9 @@ export default function TenantFormDrawer({
         appId: form.appId,
         secretId: form.secretId,
       })
-      if (!form.domain) setForm((current) => ({ ...current, domain: result.data.primaryDomain }))
+      // Validation is authoritative for the tenant's primary domain. This also
+      // replaces the old tenantId-based fallback shown for unsynced imports.
+      setForm((current) => ({ ...current, domain: result.data.primaryDomain }))
       setValidated(`${result.data.displayName} · ${result.data.primaryDomain}`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to validate the tenant credentials.')

@@ -127,7 +127,8 @@ public class ApiAuthController {
             return ResponseEntity.badRequest().body(error("INVALID_REQUEST", "username and password are required"));
         }
         String ip = clientIp(request);
-        if (!rateLimitService.allow("login:" + ip + ":" + username, 10, 5 * 60 * 1000L)) {
+        if (!rateLimitService.allow("login-ip:" + ip, 30, 5 * 60 * 1000L)
+                || !rateLimitService.allow("login:" + ip + ":" + username, 10, 5 * 60 * 1000L)) {
             return ResponseEntity.status(429).body(error("RATE_LIMITED", "Too many login attempts. Try again later."));
         }
         try {

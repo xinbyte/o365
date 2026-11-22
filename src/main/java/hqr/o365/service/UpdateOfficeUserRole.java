@@ -22,7 +22,7 @@ import hqr.o365.domain.TaOfficeInfo;
 @Service
 public class UpdateOfficeUserRole {
 	//need use new restTemplate to support the PATCH method
-	private RestTemplate restTemplate = new RestTemplate(new JdkClientHttpRequestFactory());
+	private RestTemplate restTemplate = RestTemplateFactory.create(null);
 	
 	@Autowired
 	private TaOfficeInfoRepo repo;

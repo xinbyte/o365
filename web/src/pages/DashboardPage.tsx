@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight, Plus, RefreshCw, RotateCw, Sparkles } from 'lucide-react'
-import { apiPost } from '../api/client'
+import { apiGet, apiPost } from '../api/client'
 import { AlertGlyph, DomainGlyph, LicenseGlyph, ShieldGlyph, TenantGlyph, UsersGlyph } from '../components/icons'
 import { bytes, nf, pct } from '../lib/format'
 import { useAuditEvents, useData, usePortfolioHistory, usePortfolioUsage } from '../lib/data'
@@ -25,6 +25,7 @@ export default function DashboardPage() {
   const { push } = useToast()
   const [refreshing, setRefreshing] = useState(false)
   const [syncingAll, setSyncingAll] = useState(false)
+  const [syncJobId, setSyncJobId] = useState<string>('')
   const showMockVisuals = source === 'mock'
   const portfolioUsage = usePortfolioUsage(!showMockVisuals)
   // Intentionally aggregate /tenants here: the dashboard needs per-tenant tags
@@ -58,10 +59,46 @@ export default function DashboardPage() {
     }
   }
 
+  useEffect(() => {
+    if (!syncJobId) return
+    let active = true
+    let timer = 0
+    const check = async () => {
+      try {
+        const result = await apiGet<{ data: Job }>(`/jobs/${syncJobId}`)
+        if (!active) return
+        const job = result.data
+        if (['SUCCEEDED', 'PARTIAL', 'FAILED', 'CANCELLED'].includes(job.status)) {
+          window.clearInterval(timer)
+          setSyncJobId('')
+          push({
+            title: job.status === 'FAILED' ? t('Sync all failed') : t('Sync all finished'),
+            detail: t('{done}/{total} tenants synced, {failed} failed.', { done: job.succeeded, total: job.total, failed: job.failed }),
+            tone: job.status === 'FAILED' ? 'danger' : job.failed > 0 ? 'info' : 'success',
+          })
+          // Refresh portfolios, history, audit and usage after the background job.
+          window.setTimeout(() => window.location.reload(), 1200)
+        }
+      } catch {
+        if (active) {
+          window.clearInterval(timer)
+          setSyncJobId('')
+        }
+      }
+    }
+    void check()
+    timer = window.setInterval(check, 3000)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+    }
+  }, [syncJobId, push, t])
+
   const syncAllTenants = async () => {
     setSyncingAll(true)
     try {
       const result = await apiPost<{ data: Job }>('/tenants/sync-all', {})
+      setSyncJobId(result.data.id)
       push({
         title: t('Sync all queued'),
         detail: t('Job {id} is running. Track progress in Operations → Job Center.', { id: result.data.id.slice(0, 8) }),
@@ -81,7 +118,7 @@ export default function DashboardPage() {
     <>
       <PageHeader
         eyebrow="Portfolio overview"
-        title="Good morning, Mia"
+        title={t('Overview')}
         description="Tenant health, license capacity, and recent activity across your Microsoft 365 portfolio."
         actions={
           <>
@@ -91,7 +128,7 @@ export default function DashboardPage() {
               <option value={30}>Last 30 days</option>
               <option value={90}>Last 90 days</option>
             </select>
-            <button className="btn btn-secondary btn-sm" onClick={() => void syncAllTenants()} disabled={syncingAll || !canWrite || tenants.length === 0} title={canWrite ? t('Queue a Microsoft Graph metric sync for every tenant') : t('Read-only role')}><RotateCw size={15} className={syncingAll ? 'spin' : undefined} /> {syncingAll ? t('Queueing…') : t('Sync all')}</button>
+            <button className="btn btn-secondary btn-sm" onClick={() => void syncAllTenants()} disabled={syncingAll || Boolean(syncJobId) || !canWrite || tenants.length === 0} title={canWrite ? t('Queue a Microsoft Graph metric sync for every tenant') : t('Read-only role')}><RotateCw size={15} className={syncingAll || syncJobId ? 'spin' : undefined} /> {syncingAll ? t('Queueing…') : syncJobId ? t('Syncing…') : t('Sync all')}</button>
             <button className="btn btn-secondary btn-sm" onClick={refreshDashboard} disabled={refreshing}><RefreshCw size={15} className={refreshing ? 'spin' : undefined} /> {refreshing ? t('Refreshing…') : t('Refresh')}</button>
             <button className="btn btn-primary btn-sm" onClick={() => navigate('/tenants?create=1')} disabled={!canWrite} title={canWrite ? undefined : 'Read-only role'}><Plus size={15} /> Add tenant</button>
           </>

@@ -11,15 +11,15 @@ advice; review the upstream licenses before redistributing a modified build.
 - H2 Database Engine — MPL 2.0 or EPL 1.0 (upstream dual license).
 - Hutool — Mulan PSL v2.
 - fastjson2 — Apache License 2.0.
-- Apache HttpClient — Apache License 2.0.
 - Jackson — Apache License 2.0.
 
 ## Frontend
 
 - React and React DOM — MIT License.
-- React Router — MIT License.
+- React Router 7 — MIT License.
 - Recharts — MIT License.
 - Lucide — ISC License.
+- clsx — MIT License.
 - Vite, TypeScript and related build tooling — their respective upstream
   licenses (MIT, Apache 2.0, and others).
 

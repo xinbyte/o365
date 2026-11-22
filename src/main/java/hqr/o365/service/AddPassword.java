@@ -24,7 +24,7 @@ import hqr.o365.domain.TaOfficeInfo;
 
 @Service
 public class AddPassword {
-	private RestTemplate restTemplate = new RestTemplate();
+	private RestTemplate restTemplate = RestTemplateFactory.create(null);
 	
 	@Autowired
 	private ValidateAppInfo vai;

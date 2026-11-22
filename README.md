@@ -40,7 +40,7 @@ sudo install -d -m 700 -o 10001 -g 10001 ./data
 ```yaml
 services:
   backend:
-    image: xinb/o365:latest
+    image: xinb/o365:2.0.0
     environment:
       SESSION_COOKIE_SECURE: "false"
       DB_PASSWORD: "${DB_PASSWORD:-}"
@@ -76,7 +76,7 @@ docker compose up -d
 
 打开 `http://<host>:18081/app/`，空库首次访问会进入 **First-time setup**，创建管理员即可使用。
 
-- 默认使用 `xinb/o365:latest`
+- 默认使用固定版本 `xinb/o365:2.0.0`
 - 数据默认保存在 `compose.yaml` 同目录的 `./data`；可用 `O365_DATA_DIR` 覆盖
 - 不需要单独安装数据库、Node 或 Maven，也不需要下载额外配置文件
 - 重建容器不会删除数据；不要删除宿主机数据目录
@@ -85,7 +85,7 @@ docker compose up -d
 
 | 配置 | 默认值 | 说明 |
 |---|---|---|
-| `image` | `xinb/o365:latest` | 使用自己的镜像或版本 tag 时修改 |
+| `image` | `xinb/o365:2.0.0` | 使用自己的镜像或版本 tag 时修改 |
 | `O365_DATA_DIR` | `./data` | 相对于 `compose.yaml` 所在目录；修改后需确认 UID `10001` 可写 |
 | `ports` | `"18081:9527"` | 修改对外端口；默认绑定所有网卡 |
 | `SESSION_COOKIE_SECURE` | `"false"` | 外部 Nginx HTTPS 时改为 `"true"` |

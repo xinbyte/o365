@@ -284,6 +284,7 @@ export function useNotifications() {
   const [items, setItems] = useState<NotificationItem[]>([])
   const [unread, setUnread] = useState(0)
   const [loading, setLoading] = useState(IS_BACKEND)
+  const [error, setError] = useState<string | null>(null)
 
   const refresh = useCallback(async () => {
     if (!IS_BACKEND) {
@@ -293,14 +294,14 @@ export function useNotifications() {
       return
     }
     setLoading(true)
+    setError(null)
     try {
       const result = await apiGet<{ data: Array<NotificationItem & { time?: string | number }>; meta?: { unread?: number } }>('/notifications')
       const rows = result.data.map((item) => ({ ...item, time: auditTime(item.time) }))
       setItems(rows)
       setUnread(result.meta?.unread ?? rows.filter((item) => !item.read).length)
-    } catch {
-      setItems([])
-      setUnread(0)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to load alerts')
     } finally {
       setLoading(false)
     }
@@ -324,7 +325,7 @@ export function useNotifications() {
     setUnread(result.meta?.unread ?? 0)
   }, [])
 
-  return { items, unread, loading, refresh, markRead, markAll }
+  return { items, unread, loading, error, refresh, markRead, markAll }
 }
 
 export function useJobs(tenantId?: string) {

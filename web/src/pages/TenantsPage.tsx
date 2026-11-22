@@ -110,7 +110,7 @@ export default function TenantsPage() {
       const result = await apiUpload<{ data: V1ImportPreview }>('/tenants/import/v1/preview', form)
       setImportPreview(result.data)
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : 'Unable to read the v1 export.')
+      setImportError(err instanceof Error ? err.message : t('Unable to read the v1 export.'))
     } finally {
       setImportBusy(null)
     }
@@ -126,14 +126,18 @@ export default function TenantsPage() {
       const result = await apiUpload<{ data: V1ImportResult }>('/tenants/import/v1', form)
       await refresh()
       push({
-        title: 'O365 v1 import completed',
-        detail: `${result.data.created} created, ${result.data.skipped} skipped, ${result.data.invalid} invalid.`,
+        title: t('O365 v1 import completed'),
+        detail: t('Import result: {created} created, {skipped} skipped, {invalid} invalid.', {
+          created: result.data.created,
+          skipped: result.data.skipped,
+          invalid: result.data.invalid,
+        }),
       })
       setImportOpen(false)
       setImportFile(null)
       setImportPreview(null)
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : 'The import was rejected.')
+      setImportError(err instanceof Error ? err.message : t('The import was rejected.'))
     } finally {
       setImportBusy(null)
     }
@@ -289,7 +293,7 @@ export default function TenantsPage() {
                           >
                             Edit
                           </button>
-                          <button className="btn btn-ghost btn-xs" disabled={!canWrite} onClick={(event) => { event.stopPropagation(); void archiveTenant(tenant) }}>
+                          <button className="btn btn-ghost btn-xs" disabled={!canWrite || allTenants.length <= 1} title={allTenants.length <= 1 ? t('At least one active tenant is required') : undefined} onClick={(event) => { event.stopPropagation(); void archiveTenant(tenant) }}>
                             <Archive size={13} /> Archive
                           </button>
                           <button
@@ -341,11 +345,11 @@ export default function TenantsPage() {
             <button className="btn btn-secondary btn-sm" onClick={closeImport} disabled={Boolean(importBusy)}>Cancel</button>
             {importPreview ? (
               <button className="btn btn-primary btn-sm" onClick={() => void applyImport()} disabled={Boolean(importBusy) || !importPreview.ready} title={importPreview.ready ? undefined : 'No importable rows'}>
-                {importBusy === 'apply' ? 'Importing…' : `Import ${importPreview.ready} tenant${importPreview.ready === 1 ? '' : 's'}`}
+                {importBusy === 'apply' ? t('Importing…') : t('Import {count} tenants', { count: importPreview.ready })}
               </button>
             ) : (
               <button className="btn btn-primary btn-sm" onClick={() => void previewImport()} disabled={Boolean(importBusy) || !importFile}>
-                {importBusy === 'preview' ? 'Reading…' : 'Preview CSV'}
+                {importBusy === 'preview' ? t('Reading…') : t('Preview CSV')}
               </button>
             )}
           </>

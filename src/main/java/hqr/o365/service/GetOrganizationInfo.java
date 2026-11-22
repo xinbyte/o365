@@ -28,7 +28,7 @@ import hqr.o365.domain.TaMasterCd;
 @Service
 public class GetOrganizationInfo {
 	
-	private RestTemplate restTemplate = new RestTemplate();
+	private RestTemplate restTemplate = RestTemplateFactory.create(null);
 	
 	@Autowired
 	private TaMasterCdRepo tmc;

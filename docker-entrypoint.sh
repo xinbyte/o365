@@ -1,5 +1,6 @@
 #!/bin/sh
 set -eu
+umask 077
 
 TZ="${TZ:-UTC}"
 export TZ
@@ -52,7 +53,8 @@ if [ "${TLS_ENABLED:-false}" = "true" ]; then
           -keyout /tmp/o365-tls.key \
           -out /tmp/o365-tls.crt \
           -days "$TLS_DAYS" \
-          -subj "/CN=$TLS_CN"
+          -subj "/CN=$TLS_CN" \
+          -addext "subjectAltName=DNS:$TLS_CN"
 
         run_as_app openssl pkcs12 -export \
           -in /tmp/o365-tls.crt \

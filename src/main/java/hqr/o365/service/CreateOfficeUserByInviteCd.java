@@ -30,7 +30,7 @@ import hqr.o365.graph.GraphInputValidator;
 
 @Service
 public class CreateOfficeUserByInviteCd {
-	private final RestTemplate restTemplate = new RestTemplate();
+	private final RestTemplate restTemplate = RestTemplateFactory.create(null);
 
 	@Autowired
 	private TaOfficeInfoRepo repo;

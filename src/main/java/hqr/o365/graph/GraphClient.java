@@ -1,6 +1,7 @@
 package hqr.o365.graph;
 
 import java.net.URI;
+import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Map;
@@ -33,7 +34,11 @@ public class GraphClient {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     private static RestTemplate createRestTemplate() {
-        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory();
+        HttpClient client = HttpClient.newBuilder()
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .connectTimeout(Duration.ofSeconds(10))
+                .build();
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(client);
         factory.setReadTimeout(Duration.ofSeconds(90));
         return new RestTemplate(factory);
     }

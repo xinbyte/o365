@@ -47,7 +47,7 @@ public class DomainAction {
 	@Autowired
 	private CreateDnsRecordInCf cnr;
 	
-	private RestTemplate restTemplate = new RestTemplate();
+	private RestTemplate restTemplate = RestTemplateFactory.create(null);
 	
 	@Value("${UA}")
     private String ua;

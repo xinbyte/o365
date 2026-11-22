@@ -26,7 +26,7 @@ import hqr.o365.domain.TaOfficeInfo;
 
 @Service
 public class MassCreateOfficeUser {
-	private RestTemplate restTemplate = new RestTemplate();
+	private RestTemplate restTemplate = RestTemplateFactory.create(null);
 	
 	@Autowired
 	private TaOfficeInfoRepo repo;

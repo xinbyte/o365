@@ -3,7 +3,7 @@ services:
   backend:
     # Release with an immutable tag (for example xinb/o365:2.0.0) and keep
     # this value in sync with the published image.
-    image: xinb/o365:latest
+    image: xinb/o365:2.0.0
     environment:
       # Default false keeps direct HTTP usable. Set to "true" for the public
       # HTTPS reverse-proxy deployment.

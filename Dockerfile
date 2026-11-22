@@ -48,6 +48,7 @@ ENV TZ=UTC \
     HOME=/tmp
 
 COPY --from=build --chown=o365:o365 /build/target/*.jar /app/app.jar
+COPY --chown=o365:o365 LICENSE THIRD_PARTY_NOTICES.md /app/
 COPY --chown=root:root docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 RUN chmod 755 /usr/local/bin/docker-entrypoint.sh
 

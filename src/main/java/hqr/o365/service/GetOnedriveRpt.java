@@ -20,7 +20,7 @@ import hqr.o365.domain.TaAppRpt;
 @Service
 public class GetOnedriveRpt {
 	
-	private RestTemplate restTemplate = new RestTemplate();
+	private RestTemplate restTemplate = RestTemplateFactory.create(null);
 	
 	@Autowired
 	private TaAppRptRepo tarr;

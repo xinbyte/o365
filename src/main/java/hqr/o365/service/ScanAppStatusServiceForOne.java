@@ -38,12 +38,13 @@ import hqr.o365.dao.TaOfficeInfoRepo;
 import hqr.o365.domain.TaAppRpt;
 import hqr.o365.domain.TaMasterCd;
 import hqr.o365.domain.TaOfficeInfo;
+import hqr.o365.graph.GraphException;
 import hqr.o365.service.ValidateAppInfo;
 
 @Service
 public class ScanAppStatusServiceForOne {
 	
-	private RestTemplate restTemplate = new RestTemplate();
+	private RestTemplate restTemplate = RestTemplateFactory.create(null);
 
 	@Autowired
 	private TaOfficeInfoRepo toi;
@@ -92,10 +93,11 @@ public class ScanAppStatusServiceForOne {
 					TaMasterCd cd = opt.get();
 					roleId = cd.getCd();
 				}
-				String accessToken = "";
-				if(vai.checkAndGet(taAppRpt.getTenantId(), taAppRpt.getAppId(), taAppRpt.getSecretId())) {
-					accessToken = vai.getAccessToken();
+				if (!vai.checkAndGet(taAppRpt.getTenantId(), taAppRpt.getAppId(), taAppRpt.getSecretId())) {
+					throw new GraphException(401, "TENANT_TOKEN_FAILED",
+							"Unable to obtain a Microsoft Graph token for tenant " + tt.getSeqNo());
 				}
+				String accessToken = vai.getAccessToken();
 				if(!"".equals(accessToken)) {
 					//get total admin user
 					String endpoint1 = "https://graph.microsoft.com/v1.0/directoryRoles/roleTemplateId="+roleId+"/members/$count";

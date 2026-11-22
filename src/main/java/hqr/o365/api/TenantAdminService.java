@@ -6,6 +6,7 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -109,13 +110,19 @@ public class TenantAdminService {
         if (!appId.isEmpty()) tenant.setAppId(appId);
         if (!secretId.isEmpty()) tenant.setSecretId(secretId);
 
-        boolean credentialsChanged = !oldTenantId.equals(tenant.getTenantId())
-                || !oldAppId.equals(tenant.getAppId())
-                || !oldSecret.equals(tenant.getSecretId());
+        boolean credentialsChanged = !Objects.equals(oldTenantId, tenant.getTenantId())
+                || !Objects.equals(oldAppId, tenant.getAppId())
+                || !Objects.equals(oldSecret, tenant.getSecretId());
         if (credentialsChanged) validate(tenant);
 
         String domain = string(body.get("domain"));
-        if (!domain.isEmpty()) tenant.setUserId(adminEmail(body, domain));
+        String adminEmail = string(body.get("adminEmail"));
+        if (!adminEmail.isEmpty()) {
+            tenant.setUserId(adminEmail);
+        } else if (!domain.isEmpty()
+                && (tenant.getUserId() == null || tenant.getUserId().trim().isEmpty())) {
+            tenant.setUserId("admin@" + domain);
+        }
         if (body.containsKey("licenseUsageSkuIds")) {
             tenant.setLicenseUsageSkuIds(joinValues(body.get("licenseUsageSkuIds")));
         }
@@ -168,6 +175,17 @@ public class TenantAdminService {
     public TaOfficeInfo archive(int seqNo) {
         TaOfficeInfo tenant = tenant(seqNo);
         if (Boolean.TRUE.equals(tenant.getArchived())) return tenant;
+        boolean hasOtherActive = false;
+        for (TaOfficeInfo candidate : tenantRepo.findAll()) {
+            if (candidate.getSeqNo() != seqNo && !Boolean.TRUE.equals(candidate.getArchived())) {
+                hasOtherActive = true;
+                break;
+            }
+        }
+        if (!hasOtherActive) {
+            throw new GraphException(400, "INVALID_LAST_ACTIVE_TENANT",
+                    "At least one active tenant is required. Add or restore another tenant first.");
+        }
         boolean wasSelected = "是".equals(tenant.getSelected());
         tenant.setArchived(Boolean.TRUE);
         tenant.setArchivedAt(new Date());

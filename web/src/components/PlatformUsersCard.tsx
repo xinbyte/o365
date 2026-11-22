@@ -137,10 +137,10 @@ export default function PlatformUsersCard() {
       <Modal
         open={createOpen}
         title="Add platform user"
-        onClose={() => setCreateOpen(false)}
+        onClose={() => { setCreateOpen(false); setUsername(''); setPassword(''); setRole('VIEWER') }}
         footer={
           <>
-            <button className="btn btn-secondary btn-sm" onClick={() => setCreateOpen(false)} disabled={busy}>Cancel</button>
+            <button className="btn btn-secondary btn-sm" onClick={() => { setCreateOpen(false); setUsername(''); setPassword(''); setRole('VIEWER') }} disabled={busy}>Cancel</button>
             <button className="btn btn-primary btn-sm" onClick={submit} disabled={busy || !username.trim() || !password}>{busy ? 'Creating…' : 'Create user'}</button>
           </>
         }
@@ -153,10 +153,10 @@ export default function PlatformUsersCard() {
       <Modal
         open={Boolean(promotion)}
         title="Set administrator password"
-        onClose={() => setPromotion(null)}
+        onClose={() => { setPromotion(null); setPromotionPassword('') }}
         footer={
           <>
-            <button className="btn btn-secondary btn-sm" onClick={() => setPromotion(null)} disabled={busy}>Cancel</button>
+            <button className="btn btn-secondary btn-sm" onClick={() => { setPromotion(null); setPromotionPassword('') }} disabled={busy}>Cancel</button>
             <button className="btn btn-primary btn-sm" onClick={() => void confirmPromotion()} disabled={busy || !promotionPassword}>{busy ? 'Promoting…' : 'Promote to ADMIN'}</button>
           </>
         }

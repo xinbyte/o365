@@ -180,7 +180,7 @@ export default function TenantOverviewPage() {
         actions={
           <>
             <button className="btn btn-secondary btn-sm" onClick={() => setEditOpen(true)} disabled={!isAdmin} title={isAdmin ? 'Edit tenant credentials and display settings' : 'Administrator role required'}><Pencil size={15} /> Edit</button>
-            <button className="btn btn-secondary btn-sm" onClick={() => void archiveTenant()} disabled={!canWrite} title={canWrite ? 'Archive this tenant' : 'Read-only role'}><Archive size={15} /> Archive</button>
+            <button className="btn btn-secondary btn-sm" onClick={() => void archiveTenant()} disabled={!canWrite || tenants.length <= 1} title={tenants.length <= 1 ? t('At least one active tenant is required') : canWrite ? 'Archive this tenant' : 'Read-only role'}><Archive size={15} /> Archive</button>
             <button className="btn btn-secondary btn-sm" onClick={copyTenantId}><Copy size={15} /> Copy ID</button>
             <button className="btn btn-secondary btn-sm" onClick={openReveal} disabled={!tenant.hasSecret || !isAdmin} title={!isAdmin ? 'Administrator role required' : tenant.hasSecret ? 'Reveal the stored tenant client secret' : 'No stored client secret'}><KeyRound size={15} /> Reveal secret</button>
             <button className="btn btn-secondary btn-sm" onClick={syncTenant} disabled={syncing || !canWrite} title={canWrite ? 'Sync health metrics from Microsoft Graph' : 'Read-only role'}><RotateCw size={15} /> {syncing ? 'Syncing…' : 'Sync'}</button>

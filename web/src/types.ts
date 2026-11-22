@@ -6,6 +6,7 @@ export interface Tenant {
   name: string
   domain: string
   tenantId: string
+  adminEmail?: string | null
   appId?: string
   hasSecret?: boolean
   selected?: boolean

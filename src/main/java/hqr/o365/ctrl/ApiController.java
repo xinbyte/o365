@@ -213,9 +213,16 @@ public class ApiController {
             audit.failure(String.valueOf(seqNo), "tenant.secret.reveal", tenant.getRemarks(), "Re-authentication failed");
             return ResponseEntity.status(401).body(error("REAUTH_FAILED", "Current administrator password is incorrect"));
         }
+        String secret;
+        try {
+            secret = crypto.decrypt(tenant.getSecretId());
+        } catch (RuntimeException ex) {
+            audit.failure(String.valueOf(seqNo), "tenant.secret.reveal", tenant.getRemarks(), "Secret decryption failed");
+            throw ex;
+        }
         audit.success(String.valueOf(seqNo), "tenant.secret.reveal", tenant.getRemarks(), "Stored client secret revealed");
         Map<String, Object> data = new LinkedHashMap<String, Object>();
-        data.put("secret", crypto.decrypt(tenant.getSecretId()));
+        data.put("secret", secret);
         data.put("tenantId", tenant.getTenantId());
         data.put("appId", tenant.getAppId());
         return ResponseEntity.ok().header("Cache-Control", "no-store").body(Collections.singletonMap("data", data));
@@ -239,10 +246,7 @@ public class ApiController {
     public Map<String, Object> overviewHistory(@RequestParam(defaultValue = "30") int days) {
         int safeDays = Math.min(90, Math.max(1, days));
         String from = LocalDate.now().minusDays(safeDays - 1L).toString();
-        Set<String> activeTenantIds = new HashSet<String>();
-        for (TaOfficeInfo tenant : tenantRepo.findAll()) {
-            if (!Boolean.TRUE.equals(tenant.getArchived())) activeTenantIds.add(tenant.getTenantId());
-        }
+        Set<String> activeTenantIds = activeTenantIds();
         Map<String, int[]> aggregate = new LinkedHashMap<String, int[]>();
         for (TaTenantMetricDaily row : metricDailyRepo.findBySnapshotDateGreaterThanEqualOrderBySnapshotDateAsc(from)) {
             if (!activeTenantIds.contains(row.getTenantId())) continue;
@@ -349,6 +353,9 @@ public class ApiController {
     @PatchMapping("/tenants/{seqNo}/users/{userId}")
     public Map<String, Object> updateUser(@PathVariable int seqNo, @PathVariable String userId,
                                           @RequestBody Map<String, Object> body) {
+        if (body.containsKey("role") && !currentUserIsAdmin()) {
+            throw new GraphException(400, "INVALID_ROLE_WRITE", "Only administrators can change directory roles");
+        }
         Map<String, Object> result = directory.updateUser(seqNo, userId, body);
         String detail;
         if (body.containsKey("role")) {
@@ -423,7 +430,11 @@ public class ApiController {
 
     @DeleteMapping("/jobs/{id}")
     public ResponseEntity<Map<String, Object>> deleteJob(@PathVariable String id) {
-        if (!jobRepo.existsById(id)) return ResponseEntity.status(404).body(error("JOB_NOT_FOUND", "Job not found"));
+        Optional<TaJob> existing = jobRepo.findById(id);
+        if (!existing.isPresent()) return ResponseEntity.status(404).body(error("JOB_NOT_FOUND", "Job not found"));
+        if (!jobService.isTerminal(existing.get().getStatus())) {
+            return ResponseEntity.status(409).body(error("JOB_ACTIVE", "Cancel the job before deleting it"));
+        }
         jobRepo.deleteById(id);
         return ResponseEntity.ok(Collections.singletonMap("data", Collections.singletonMap("deleted", true)));
     }
@@ -445,6 +456,11 @@ public class ApiController {
 
     @PostMapping("/jobs/{id}/retry")
     public ResponseEntity<Map<String, Object>> retryJob(@PathVariable String id) {
+        Optional<TaJob> existing = jobRepo.findById(id);
+        if (!existing.isPresent()) return ResponseEntity.status(404).body(error("JOB_NOT_FOUND", "Job not found"));
+        if (!jobService.isTerminal(existing.get().getStatus())) {
+            return ResponseEntity.status(409).body(error("JOB_ACTIVE", "Only finished jobs can be retried"));
+        }
         TaJob job = jobService.retry(id);
         if (job == null) return ResponseEntity.status(404).body(error("JOB_NOT_FOUND", "Job not found"));
         audit.success(job.getTenantId(), "job.retry", id, job.getId());
@@ -834,6 +850,12 @@ public class ApiController {
         return authentication == null ? "" : authentication.getName();
     }
 
+    private boolean currentUserIsAdmin() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
+    }
+
     private byte[] readV1ImportFile(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new GraphException(400, "INVALID_V1_IMPORT", "Select an O365 v1 export_app_info.csv file");
@@ -860,7 +882,7 @@ public class ApiController {
             row.put("value", sensitive && value != null && !value.isEmpty() ? "••••••••" : value);
             row.put("configured", value != null && !value.isEmpty());
             row.put("sensitive", sensitive);
-            row.put("decode", opt.isPresent() ? opt.get().getDecode() : "");
+            row.put("decode", sensitive || !opt.isPresent() ? "" : opt.get().getDecode());
             rows.add(row);
         }
         Map<String, Object> data = new LinkedHashMap<String, Object>();
@@ -884,7 +906,7 @@ public class ApiController {
                 if (key.isEmpty() || "••••••••".equals(value)) continue;
                 if (!settingsKeys().contains(key)) continue;
                 values.put(key, value);
-                decodes.put(key, decode);
+                decodes.put(key, settingsSensitive(key) ? "" : decode);
             }
             // Enabling WeChat approval, or clearing its allowlist while it is
             // enabled, would make every login fail closed and lock administrators
@@ -1159,10 +1181,12 @@ public class ApiController {
     public ResponseEntity<String> exportReport(@PathVariable String type) {
         String normalized = type == null ? "" : type.toLowerCase();
         StringBuilder csv = new StringBuilder();
+        Set<String> activeIds = activeTenantIds();
         if ("license".equals(normalized)) {
             csv.append("tenant,tenantId,date,assigned,total,utilizationPercent\n");
             Map<String, String> names = tenantNamesByGraphId();
             for (TaTenantMetricDaily row : metricDailyRepo.findAllByOrderBySnapshotDateAsc()) {
+                if (!activeIds.contains(row.getTenantId())) continue;
                 int utilization = row.getLicenseTotal() == 0 ? 0 : Math.round(row.getLicenseUsed() * 100f / row.getLicenseTotal());
                 csv.append(csv(names.get(row.getTenantId()))).append(',')
                         .append(csv(row.getTenantId())).append(',')
@@ -1175,6 +1199,7 @@ public class ApiController {
             csv.append("tenant,tenantId,date,users,admins,domainsVerified,domainsTotal\n");
             Map<String, String> names = tenantNamesByGraphId();
             for (TaTenantMetricDaily row : metricDailyRepo.findAllByOrderBySnapshotDateAsc()) {
+                if (!activeIds.contains(row.getTenantId())) continue;
                 csv.append(csv(names.get(row.getTenantId()))).append(',')
                         .append(csv(row.getTenantId())).append(',')
                         .append(csv(row.getSnapshotDate())).append(',')
@@ -1202,6 +1227,14 @@ public class ApiController {
                 .header("Content-Disposition", "attachment; filename=o365-" + normalized + "-report.csv")
                 .header("Cache-Control", "no-store")
                 .body(csv.toString());
+    }
+
+    private Set<String> activeTenantIds() {
+        Set<String> ids = new HashSet<String>();
+        for (TaOfficeInfo tenant : tenantRepo.findAll()) {
+            if (!Boolean.TRUE.equals(tenant.getArchived())) ids.add(tenant.getTenantId());
+        }
+        return ids;
     }
 
     private Map<String, String> tenantNamesByGraphId() {
@@ -1271,6 +1304,7 @@ public class ApiController {
         dto.put("name", name);
         dto.put("domain", domain(tenant, m));
         dto.put("tenantId", tenant.getTenantId());
+        dto.put("adminEmail", tenant.getUserId());
         dto.put("appId", tenant.getAppId());
         dto.put("hasSecret", tenant.getSecretId() != null && !tenant.getSecretId().isEmpty());
         dto.put("selected", "是".equals(tenant.getSelected()));

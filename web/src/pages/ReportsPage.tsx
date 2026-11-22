@@ -1,6 +1,7 @@
 import { ArrowRight, BarChart3, CalendarDays, Download, FileSpreadsheet, HardDrive, KeyRound, Mail, Play, RefreshCw } from 'lucide-react'
 import { usePortfolioHistory, useReports, useSettings } from '../lib/data'
 import { useTenant } from '../lib/tenant'
+import { useAuth } from '../lib/auth'
 import { useToast } from '../lib/toast'
 import { Badge, Card, CardHeader, PageHeader } from '../components/ui'
 import { ChartCard, LicenseLineChart } from '../components/charts'
@@ -23,6 +24,7 @@ function formatDate(value: string | number | undefined) {
 export default function ReportsPage() {
   const { reports, loading, error: reportsError, refresh, runHealthReport } = useReports()
   const { current } = useTenant()
+  const { canWrite } = useAuth()
   const { history, error: historyError } = usePortfolioHistory(30)
   const { settings } = useSettings()
   const { push } = useToast()
@@ -63,7 +65,7 @@ export default function ReportsPage() {
         actions={
           <>
             <button className="btn btn-secondary btn-sm" onClick={() => void refresh()}><RefreshCw size={15} /> Refresh</button>
-            <button className="btn btn-primary btn-sm" onClick={run}><Play size={15} /> Run health report</button>
+            <button className="btn btn-primary btn-sm" onClick={run} disabled={!canWrite} title={canWrite ? undefined : 'Read-only role'}><Play size={15} /> Run health report</button>
           </>
         }
       />

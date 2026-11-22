@@ -12,7 +12,8 @@ data, screenshots with secrets, or reproduction steps that expose a live
 tenant.
 
 Report privately to the maintainer listed in the repository profile, or use
-the repository's private security advisory feature. Include:
+the repository's private security advisory feature:
+<https://github.com/xinbyte/o365/security/advisories/new>. Include:
 
 - affected version or commit;
 - deployment mode (local, reverse proxy, native TLS);

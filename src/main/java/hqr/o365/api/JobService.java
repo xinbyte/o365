@@ -60,9 +60,14 @@ public class JobService {
 
     public TaJob retry(String id) {
         TaJob old = repo.findById(id).orElse(null);
-        if (old == null) return null;
+        if (old == null || !isTerminal(old.getStatus())) return old;
         Map<String, Object> payload = parse(old.getPayload());
         return submit(old.getType(), old.getTenantId(), payload);
+    }
+
+    public boolean isTerminal(String status) {
+        return "SUCCEEDED".equals(status) || "FAILED".equals(status)
+                || "PARTIAL".equals(status) || "CANCELLED".equals(status);
     }
 
     public boolean cancel(String id) {

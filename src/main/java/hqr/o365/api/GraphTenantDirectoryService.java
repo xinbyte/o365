@@ -94,6 +94,8 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
     }
 
     private final Map<String, RoleSnapshot> roleSnapshots = new ConcurrentHashMap<String, RoleSnapshot>();
+    private final Map<String, java.util.concurrent.locks.ReentrantLock> syncLocks =
+            new ConcurrentHashMap<String, java.util.concurrent.locks.ReentrantLock>();
 
     private final RestTemplate cloudflareRest = cloudflareTemplate();
     private final Map<String, Long> cloudflareCache = new ConcurrentHashMap<String, Long>();
@@ -538,6 +540,19 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
     @Override
     public Map<String, Object> refreshMetrics(int seqNo) {
         TaOfficeInfo tenant = tenant(seqNo);
+        String key = tenant.getTenantId() == null ? String.valueOf(seqNo) : tenant.getTenantId();
+        java.util.concurrent.locks.ReentrantLock lock = syncLocks.computeIfAbsent(
+                key, ignored -> new java.util.concurrent.locks.ReentrantLock());
+        lock.lock();
+        try {
+            return refreshMetricsLocked(tenant);
+        } finally {
+            lock.unlock();
+            if (!lock.hasQueuedThreads()) syncLocks.remove(key, lock);
+        }
+    }
+
+    private Map<String, Object> refreshMetricsLocked(TaOfficeInfo tenant) {
         int users = count(tenant, "/users/$count", null);
         String roleId = roleIdFor("Global Administrator");
         int admins = 0;
@@ -674,14 +689,18 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
 
     private SecretInfo appSecret(TaOfficeInfo tenant) {
         try {
+            if (tenant.getAppId() == null || tenant.getAppId().isEmpty()) {
+                return new SecretInfo(false, 0, null);
+            }
+            String safeAppId = GraphInputValidator.validateUuid(tenant.getAppId(), "appId");
             Map<String, String> query = new LinkedHashMap<String, String>();
+            query.put("$filter", "appId eq '" + safeAppId + "'");
             query.put("$select", "id,appId,passwordCredentials");
             JsonNode apps = graph.get(tenant, "/applications", query, false);
-            SecretInfo listed = secretFromApps(apps, tenant.getAppId());
+            SecretInfo listed = secretFromApps(apps, safeAppId);
             if (listed != null) return listed;
-            System.out.println("No application object found for appId " + tenant.getAppId());
-        } catch (Exception ex) {
-            System.out.println("App secret lookup failed: " + ex.getMessage());
+        } catch (Exception ignored) {
+            // Secret metadata is optional; do not fail the whole tenant sync.
         }
         return new SecretInfo(false, 0, null);
     }
@@ -892,6 +911,7 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
     private String applicationObjectId(TaOfficeInfo tenant, String appId) {
         String safeAppId = GraphInputValidator.validateUuid(appId, "appId");
         Map<String, String> query = new LinkedHashMap<String, String>();
+        query.put("$filter", "appId eq '" + safeAppId + "'");
         query.put("$select", "id,appId");
         JsonNode apps = graph.get(tenant, "/applications", query, false);
         for (JsonNode app : apps.path("value")) {
@@ -992,6 +1012,9 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         Map<String, Object> data = new LinkedHashMap<String, Object>();
         data.put("rotated", true);
         data.put("secretEndDate", credential.get("endDateTime"));
+        // Non-configured applications have nowhere else to retrieve this one-time
+        // value. Configured applications also get it for manual recovery.
+        data.put("secretText", secret);
         return Collections.singletonMap("data", data);
     }
 

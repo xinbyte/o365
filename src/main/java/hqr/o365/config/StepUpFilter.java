@@ -32,6 +32,7 @@ public class StepUpFilter extends OncePerRequestFilter {
     private static final Pattern PLATFORM_USER_CREATE = Pattern.compile("^/api/v1/platform/users$");
     private static final Pattern PLATFORM_USER_UPDATE = Pattern.compile("^/api/v1/platform/users/\\d+$");
     private static final Pattern SETTINGS_UPDATE = Pattern.compile("^/api/v1/settings$");
+    private static final Pattern USER_CREATE = Pattern.compile("^/api/v1/tenants/\\d+/users$");
     private static final Pattern USER_WRITE = Pattern.compile("^/api/v1/tenants/\\d+/users/.+$");
     private static final Pattern LICENSE_ASSIGN = Pattern.compile("^/api/v1/tenants/\\d+/licenses/assign$");
     private static final Pattern JOB_SUBMIT = Pattern.compile("^/api/v1/tenants/\\d+/jobs$");
@@ -70,6 +71,7 @@ public class StepUpFilter extends OncePerRequestFilter {
         if ("POST".equals(method) && PLATFORM_USER_CREATE.matcher(uri).matches()) return true;
         if ("PATCH".equals(method) && PLATFORM_USER_UPDATE.matcher(uri).matches()) return true;
         if ("DELETE".equals(method) && PLATFORM_USER_UPDATE.matcher(uri).matches()) return true;
+        if ("POST".equals(method) && USER_CREATE.matcher(uri).matches()) return true;
         if (("PATCH".equals(method) || "DELETE".equals(method)) && USER_WRITE.matcher(uri).matches()) return true;
         if ("POST".equals(method) && LICENSE_ASSIGN.matcher(uri).matches()) return true;
         if ("POST".equals(method) && JOB_SUBMIT.matcher(uri).matches()) return true;

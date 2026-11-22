@@ -1,6 +1,10 @@
 /data/
 /deploy/data/
 /target/
+# Customer credential exports must never be committed.
+apps.csv
+export_app_info.csv
+export_invite_info.csv
 /src/main/resources/static/app/
 *.log
 

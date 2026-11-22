@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { AlertTriangle, Bell, CheckCircle2, Search } from 'lucide-react'
 import type { NotificationItem } from '../types'
 import { useNotifications } from '../lib/data'
+import { useAuth } from '../lib/auth'
 import { useToast } from '../lib/toast'
 import { Badge, Card, CardHeader, PageHeader } from '../components/ui'
 
@@ -10,7 +11,8 @@ type Severity = 'all' | 'critical' | 'warning' | 'info'
 type ReadState = 'all' | 'open' | 'acknowledged'
 
 export default function AlertsPage() {
-  const { items, unread, loading, refresh, markRead, markAll } = useNotifications()
+  const { items, unread, loading, error, refresh, markRead, markAll } = useNotifications()
+  const { canWrite } = useAuth()
   const { push } = useToast()
   const navigate = useNavigate()
   const [severity, setSeverity] = useState<Severity>('all')
@@ -47,11 +49,12 @@ export default function AlertsPage() {
         actions={
           <>
             <button className="btn btn-secondary btn-sm" onClick={() => void refresh()}>Refresh</button>
-            <button className="btn btn-secondary btn-sm" onClick={() => void markAll()} disabled={!unread}>Acknowledge all</button>
+            <button className="btn btn-secondary btn-sm" onClick={() => void markAll()} disabled={!unread || !canWrite}>Acknowledge all</button>
           </>
         }
       />
 
+      {error ? <div className="inline-empty">{error}</div> : null}
       <div className="kpi-grid kpi-grid-4">
         <Card className="mini-stat"><span>Open</span><strong>{unread}</strong><Badge tone={unread ? 'warning' : 'success'}>{unread ? 'Needs attention' : 'Clear'}</Badge></Card>
         <Card className="mini-stat"><span>Critical</span><strong>{critical}</strong><Badge tone={critical ? 'danger' : 'neutral'}>Critical</Badge></Card>
@@ -90,13 +93,13 @@ export default function AlertsPage() {
                   <td><Badge tone={item.read ? 'success' : 'neutral'} dot>{item.read ? 'Acknowledged' : 'Open'}</Badge></td>
                   <td>
                     <div className="row-actions">
-                      {!item.read ? <button className="btn btn-ghost btn-xs" onClick={() => void acknowledge(item)}><CheckCircle2 size={13} /> Acknowledge</button> : null}
+                      {!item.read ? <button className="btn btn-ghost btn-xs" disabled={!canWrite} onClick={() => void acknowledge(item)}><CheckCircle2 size={13} /> Acknowledge</button> : null}
                       <button className="btn btn-ghost btn-xs" onClick={() => navigate(item.href)}>Open <AlertTriangle size={13} /></button>
                     </div>
                   </td>
                 </tr>
               ))}
-              {!filtered.length ? <tr><td colSpan={6}><div className="inline-empty">{loading ? 'Loading alerts…' : 'No alerts match these filters.'}</div></td></tr> : null}
+              {!filtered.length ? <tr><td colSpan={6}><div className="inline-empty">{loading ? 'Loading alerts…' : error ?? 'No alerts match these filters.'}</div></td></tr> : null}
             </tbody>
           </table>
         </div>
