@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ArrowRight, Cloud, Copy, Download, HardDrive, KeyRound, Mail, RotateCw, ShieldCheck, Users } from 'lucide-react'
+import { ArrowRight, Cloud, Copy, Download, HardDrive, KeyRound, Mail, Pencil, RotateCw, ShieldCheck, Users } from 'lucide-react'
 import { bytes, pct } from '../lib/format'
 import { useTenant } from '../lib/tenant'
 import { useAuditEvents, useData, useTenantApplications, useTenantDomains, useTenantHistory, useTenantLicenses, useTenantUsage, useTenantUsers } from '../lib/data'
@@ -9,6 +9,7 @@ import { useToast } from '../lib/toast'
 import { useAuth } from '../lib/auth'
 import { Avatar, Badge, Card, CardHeader, HealthRing, Modal, PageHeader, ProgressBar, Tabs } from '../components/ui'
 import { ChartCard, LicenseLineChart } from '../components/charts'
+import TenantFormDrawer from '../components/TenantFormDrawer'
 
 type Tab = 'overview' | 'users' | 'licenses' | 'domains' | 'apps' | 'usage' | 'activity'
 
@@ -31,6 +32,7 @@ export default function TenantOverviewPage() {
   const { tenants, refresh } = useData()
   const [tab, setTab] = useState<Tab>('overview')
   const [syncing, setSyncing] = useState(false)
+  const [editOpen, setEditOpen] = useState(false)
   const [revealOpen, setRevealOpen] = useState(false)
   const [revealPassword, setRevealPassword] = useState('')
   const [revealedSecret, setRevealedSecret] = useState('')
@@ -159,6 +161,7 @@ export default function TenantOverviewPage() {
         description={`${tenant.domain} · Tenant ID ${tenant.tenantId.slice(0, 8)}…`}
         actions={
           <>
+            <button className="btn btn-secondary btn-sm" onClick={() => setEditOpen(true)} disabled={!isAdmin} title={isAdmin ? 'Edit tenant credentials and display settings' : 'Administrator role required'}><Pencil size={15} /> Edit</button>
             <button className="btn btn-secondary btn-sm" onClick={copyTenantId}><Copy size={15} /> Copy ID</button>
             <button className="btn btn-secondary btn-sm" onClick={openReveal} disabled={!tenant.hasSecret || !isAdmin} title={!isAdmin ? 'Administrator role required' : tenant.hasSecret ? 'Reveal the stored tenant client secret' : 'No stored client secret'}><KeyRound size={15} /> Reveal secret</button>
             <button className="btn btn-secondary btn-sm" onClick={syncTenant} disabled={syncing || !canWrite} title={canWrite ? 'Sync health metrics from Microsoft Graph' : 'Read-only role'}><RotateCw size={15} /> {syncing ? 'Syncing…' : 'Sync'}</button>
@@ -523,6 +526,22 @@ export default function TenantOverviewPage() {
           </>
         )}
       </Modal>
+
+      <TenantFormDrawer
+        open={editOpen}
+        mode="edit"
+        tenant={tenant}
+        onClose={() => setEditOpen(false)}
+        onSaved={async () => {
+          await refresh()
+          setEditOpen(false)
+        }}
+        onDeleted={async () => {
+          await refresh()
+          setEditOpen(false)
+          navigate('/tenants')
+        }}
+      />
     </>
   )
 }

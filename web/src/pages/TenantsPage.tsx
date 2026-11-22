@@ -241,7 +241,8 @@ export default function TenantsPage() {
                     <div className="row-actions">
                       <button
                         className="btn btn-ghost btn-xs"
-                        disabled={!canWrite}
+                        disabled={!isAdmin}
+                        title={isAdmin ? undefined : 'Administrator role required'}
                         onClick={(event) => {
                           event.stopPropagation()
                           setFormMode('edit')
