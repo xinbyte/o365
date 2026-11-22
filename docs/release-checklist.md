@@ -43,7 +43,7 @@ docker compose -f deploy/docker-compose.yml config
 - 生产环境通过 HTTPS 反向代理访问，`SESSION_COOKIE_SECURE=true`。
 - 公网只暴露反向代理的 443；不要直接暴露 `18081`。
 - 反向代理会覆盖而不是追加客户端提供的 `X-Forwarded-For`。
-- `/data` 已挂载到宿主机持久目录（默认 `/srv/o365/data`），并纳入备份。
+- `/data` 已挂载到宿主机持久目录（默认 `./data`，可用 `O365_DATA_DIR` 覆盖），并纳入备份。
 - 数据库、TLS keystore 和备份目录权限只允许运行用户访问。
 - 空库首次初始化在受控网络中完成，完成后确认 setup 已关闭。
 
@@ -63,7 +63,7 @@ docker compose -f deploy/docker-compose.yml up -d
 
 ## 5. 回滚
 
-1. 保留上一版镜像 tag 和宿主机 `/srv/o365/data`（或 `O365_DATA_DIR`）备份。
+1. 保留上一版镜像 tag 和宿主机 `./data`（或 `O365_DATA_DIR`）备份。
 2. 回滚 Compose 中的镜像 tag 或 `git checkout` 上一版 `deploy/`。
 3. 重启：
 

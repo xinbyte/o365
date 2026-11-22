@@ -1,4 +1,5 @@
 /data/
+/deploy/data/
 /target/
 /src/main/resources/static/app/
 *.log

@@ -28,12 +28,12 @@ o365 容器 :9527
 默认 Compose 只有一个服务：
 
 ```bash
-sudo install -d -m 700 -o 10001 -g 10001 /srv/o365/data
+sudo install -d -m 700 -o 10001 -g 10001 ./data
 docker compose -f deploy/docker-compose.yml pull
 docker compose -f deploy/docker-compose.yml up -d
 ```
 
-数据目录默认是宿主机 bind mount `/srv/o365/data`，可以通过 `O365_DATA_DIR` 覆盖。容器内运行用户是 UID/GID `10001`，宿主机目录必须对该 UID 可写。
+`deploy/docker-compose.yml` 默认使用仓库根目录的 `./data` 作为宿主机 bind mount，可以通过 `O365_DATA_DIR` 覆盖。容器内运行用户是 UID/GID `10001`，宿主机目录必须对该 UID 可写。
 
 直接访问：
 
@@ -61,8 +61,8 @@ https://<host>/               # 302 → /app/
 
 ```bash
 docker compose -f deploy/docker-compose.yml stop backend
-sudo install -d -m 700 -o 10001 -g 10001 /srv/o365/data
-sudo cp -a /var/lib/docker/volumes/deploy_o365-real-data/_data/. /srv/o365/data/
+sudo install -d -m 700 -o 10001 -g 10001 ./data
+sudo cp -a /var/lib/docker/volumes/deploy_o365-real-data/_data/. ./data/
 docker compose -f deploy/docker-compose.yml up -d --force-recreate
 ```
 
@@ -257,7 +257,7 @@ https://<host>:18443/app/
 | `environment.TLS_CN` | `"o365.local"` | 自签证书 CN |
 | `environment.TLS_DAYS` | `"825"` | 自签证书有效天数 |
 | `environment.TZ` | `"UTC"` | JVM/日志时区，如 `"Asia/Shanghai"` |
-| `volumes` | `${O365_DATA_DIR:-/srv/o365/data}:/data` | 宿主机数据目录、证书和备份 |
+| `volumes` | `${O365_DATA_DIR:-../data}:/data` | 宿主机数据目录、证书和备份；`../data` 即仓库根目录 `./data` |
 
 ### 3.5 资源与运行参数
 
@@ -287,9 +287,9 @@ Compose 默认已经启用：
 使用宿主机 bind mount 时，需要让 UID `10001` 可写数据目录：
 
 ```bash
-sudo install -d -m 700 -o 10001 -g 10001 /srv/o365/data
+sudo install -d -m 700 -o 10001 -g 10001 ./data
 # 已有数据目录只修正所有权：
-sudo chown -R 10001:10001 /srv/o365/data
+sudo chown -R 10001:10001 ./data
 ```
 
 如果使用 `TLS_MODE=provided`，证书文件也必须对 UID `10001` 可读。只读根文件系统意味着应用只能写 `/data` 和 `/tmp`；自定义部署时请保留这两个可写路径。

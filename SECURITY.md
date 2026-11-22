@@ -46,7 +46,7 @@ beyond the application's own authorization checks.
 - Set `SESSION_COOKIE_SECURE=true` when HTTPS is terminated by a proxy.
 - Set a strong `TLS_KEY_STORE_PASSWORD` before enabling native TLS.
 - Complete first-time setup on an empty database in a controlled network.
-- Back up the host bind mount (`/srv/o365/data` by default) and protect it as
+- Back up the host bind mount (`./data` by default) and protect it as
   sensitive data. Tenant client secrets,
   Cloudflare keys, and WeChat secrets are stored with envelope encryption in
   the local database. The data-encryption key is wrapped by administrator

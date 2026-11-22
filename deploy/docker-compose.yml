@@ -28,8 +28,10 @@ services:
       TZ: "UTC"
     volumes:
       # Host bind mount keeps the database, TLS keystore and backups outside
-      # Docker's volume store. Override O365_DATA_DIR to use another path.
-      - "${O365_DATA_DIR:-/srv/o365/data}:/data"
+      # Docker's volume store. Relative paths are resolved from this file's
+      # directory, so ../data is the repository's ./data. Override
+      # O365_DATA_DIR to keep an existing absolute path.
+      - "${O365_DATA_DIR:-../data}:/data"
     ports:
       # Native TLS: "18443:8443"
       # Bind to all interfaces for direct LAN access. Restrict the host firewall

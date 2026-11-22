@@ -31,7 +31,7 @@
 只需要 Docker 和 Docker Compose。准备数据目录，然后把下面的完整配置保存为 `compose.yaml`：
 
 ```bash
-sudo install -d -m 700 -o 10001 -g 10001 /srv/o365/data
+sudo install -d -m 700 -o 10001 -g 10001 ./data
 ```
 
 ```yaml
@@ -45,7 +45,7 @@ services:
       TRUST_FORWARDED_HEADERS: "true"
       TZ: "UTC"
     volumes:
-      - "${O365_DATA_DIR:-/srv/o365/data}:/data"
+      - "${O365_DATA_DIR:-./data}:/data"
     ports:
       - "18081:9527"
     restart: unless-stopped
@@ -74,7 +74,7 @@ docker compose up -d
 打开 `http://<host>:18081/app/`，空库首次访问会进入 **First-time setup**，创建管理员即可使用。
 
 - 默认使用 `xinb/o365:latest`
-- 数据默认保存在宿主机路径 `/srv/o365/data`；可用 `O365_DATA_DIR` 覆盖
+- 数据默认保存在 `compose.yaml` 同目录的 `./data`；可用 `O365_DATA_DIR` 覆盖
 - 不需要单独安装数据库、Node 或 Maven，也不需要下载额外配置文件
 - 重建容器不会删除数据；不要删除宿主机数据目录
 
@@ -83,13 +83,15 @@ docker compose up -d
 | 配置 | 默认值 | 说明 |
 |---|---|---|
 | `image` | `xinb/o365:latest` | 使用自己的镜像或版本 tag 时修改 |
-| `O365_DATA_DIR` | `/srv/o365/data` | 宿主机数据目录；修改后需确认 UID `10001` 可写 |
+| `O365_DATA_DIR` | `./data` | 相对于 `compose.yaml` 所在目录；修改后需确认 UID `10001` 可写 |
 | `ports` | `"18081:9527"` | 修改对外端口；默认绑定所有网卡 |
 | `SESSION_COOKIE_SECURE` | `"false"` | 外部 Nginx HTTPS 时改为 `"true"` |
 | `FORWARD_HEADERS_STRATEGY` | `"framework"` | 反向代理终止 TLS 时使用；直接运行时可设为 `"none"` |
 | `TRUST_FORWARDED_HEADERS` | `"true"` | 仅在后端位于可信反向代理后时启用 |
 
 如果你是从旧版 `o365-real-data` Docker 卷升级，需要先把卷内数据复制到新的宿主机目录，再重建容器。保留旧卷作为回滚点，确认新容器正常后再手动清理。
+
+已有部署如果仍使用原来的绝对路径（例如 `/srv/o365/data`），启动前设置 `O365_DATA_DIR=/srv/o365/data`，或者先把数据迁移到新的默认 `./data`。
 
 HTTPS、反向代理、原生 TLS、数据备份和运行参数见[部署与 HTTPS](docs/https-deployment.md)。
 
