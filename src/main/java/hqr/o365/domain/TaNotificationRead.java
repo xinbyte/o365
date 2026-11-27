@@ -4,12 +4,15 @@ import java.util.Date;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
 
 @Entity
-@Table(name = "ta_notification_read")
+@Table(name = "ta_notification_read", indexes = {
+        @Index(name = "idx_ta_notif_read_at", columnList = "readAt")
+})
 public class TaNotificationRead {
     @Id
     private String id;

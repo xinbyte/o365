@@ -1,5 +1,8 @@
 package hqr.o365.config;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.Ordered;
@@ -16,6 +19,7 @@ import hqr.o365.domain.TaUser;
 @Component
 @Order(Ordered.LOWEST_PRECEDENCE)
 public class PasswordMigrationRunner implements CommandLineRunner {
+    private static final Logger log = LoggerFactory.getLogger(PasswordMigrationRunner.class);
 
     @Autowired
     private TaUserRepo userRepo;
@@ -35,7 +39,7 @@ public class PasswordMigrationRunner implements CommandLineRunner {
             }
         }
         if (migrated > 0) {
-            System.out.println("Migrated " + migrated + " legacy platform password(s) to BCrypt");
+            log.info("Migrated {} legacy platform password(s) to BCrypt", migrated);
         }
     }
 }

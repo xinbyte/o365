@@ -55,5 +55,6 @@ class ScanAppStatusServiceForOneTest {
         assertEquals("TENANT_TOKEN_FAILED", ex.getCode());
         verify(tar, never()).deleteByTenantId(anyString());
         verify(tar, never()).saveAndFlush(any(TaAppRpt.class));
+        verify(vai).setAccessToken(null);
     }
 }

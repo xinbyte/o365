@@ -1,5 +1,8 @@
 package hqr.o365.api;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
@@ -18,6 +21,7 @@ import hqr.o365.dao.TaNotificationReadRepo;
  */
 @Service
 public class RetentionService {
+    private static final Logger log = LoggerFactory.getLogger(RetentionService.class);
 
     @Autowired private TaAuditEventRepo auditRepo;
     @Autowired private TaNotificationReadRepo notificationReadRepo;
@@ -34,12 +38,12 @@ public class RetentionService {
         if (auditRetentionDays > 0) {
             Date cutoff = Date.from(Instant.now().minus(auditRetentionDays, ChronoUnit.DAYS));
             long removed = auditRepo.deleteByCreatedAtBefore(cutoff);
-            if (removed > 0) System.out.println("Removed " + removed + " audit events older than " + auditRetentionDays + " days");
+            if (removed > 0) log.info("Removed {} audit events older than {} days", removed, auditRetentionDays);
         }
         if (notificationReadRetentionDays > 0) {
             Date cutoff = Date.from(Instant.now().minus(notificationReadRetentionDays, ChronoUnit.DAYS));
             long removed = notificationReadRepo.deleteByReadAtBefore(cutoff);
-            if (removed > 0) System.out.println("Removed " + removed + " notification read markers older than " + notificationReadRetentionDays + " days");
+            if (removed > 0) log.info("Removed {} notification read markers older than {} days", removed, notificationReadRetentionDays);
         }
     }
 }
