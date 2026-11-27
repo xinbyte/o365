@@ -15,6 +15,12 @@ export const STEP_UP_EVENT = 'o365:step-up-required'
 export const STEP_UP_COMPLETED_EVENT = 'o365:step-up-completed'
 export const STEP_UP_CANCELLED_EVENT = 'o365:step-up-cancelled'
 export const AUTH_EXPIRED_EVENT = 'o365:auth-expired'
+export const VAULT_LOCKED_EVENT = 'o365:vault-locked'
+
+export interface ApiRequestOptions {
+  signal?: AbortSignal
+  allowStepUp?: boolean
+}
 
 interface StepUpWaiter {
   resolve: () => void
@@ -61,7 +67,20 @@ async function errorCode(response: Response): Promise<string | undefined> {
   }
 }
 
-async function parseResponse<T>(response: Response): Promise<T> {
+function isAuthEndpoint(path: string): boolean {
+  return path.startsWith('/auth/login')
+    || path.startsWith('/auth/setup')
+    || path.startsWith('/auth/step-up')
+}
+
+function isSessionExpiredCode(code?: string): boolean {
+  return !code || code === 'UNAUTHORIZED' || code === 'SESSION_INVALID'
+}
+
+async function parseResponse<T>(path: string, response: Response): Promise<T> {
+  if (response.status === 204) {
+    return undefined as T
+  }
   const text = await response.text()
   let body: { error?: { code?: string; message?: string } } | null = null
   try {
@@ -71,12 +90,15 @@ async function parseResponse<T>(response: Response): Promise<T> {
   }
   if (!response.ok) {
     const code = body?.error?.code
-    if (response.status === 401 && (code === 'UNAUTHORIZED' || code === 'SESSION_INVALID')) {
+    if (response.status === 401 && !isAuthEndpoint(path) && isSessionExpiredCode(code)) {
       window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT))
+    }
+    if (response.status === 423 || code === 'VAULT_LOCKED') {
+      window.dispatchEvent(new CustomEvent(VAULT_LOCKED_EVENT))
     }
     throw new ApiError(response.status, body?.error?.message ?? response.statusText, code)
   }
-  return body as T
+  return (body ?? {}) as T
 }
 
 async function request<T>(path: string, init?: RequestInit, allowStepUp = true): Promise<T> {
@@ -93,23 +115,39 @@ async function request<T>(path: string, init?: RequestInit, allowStepUp = true):
     await waitForStepUp()
     return request<T>(path, init, false)
   }
-  return parseResponse<T>(response)
+  return parseResponse<T>(path, response)
 }
 
-export function apiGet<T>(path: string) {
-  return request<T>(path)
+export function apiGet<T>(path: string, options?: ApiRequestOptions) {
+  return request<T>(path, { signal: options?.signal }, options?.allowStepUp ?? true)
 }
 
-export function apiPost<T>(path: string, body?: unknown) {
-  return request<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
+export function apiPost<T>(path: string, body?: unknown, options?: ApiRequestOptions) {
+  return request<T>(
+    path,
+    {
+      method: 'POST',
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: options?.signal,
+    },
+    options?.allowStepUp ?? true,
+  )
 }
 
-export function apiPatch<T>(path: string, body?: unknown) {
-  return request<T>(path, { method: 'PATCH', body: body === undefined ? undefined : JSON.stringify(body) })
+export function apiPatch<T>(path: string, body?: unknown, options?: ApiRequestOptions) {
+  return request<T>(
+    path,
+    {
+      method: 'PATCH',
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: options?.signal,
+    },
+    options?.allowStepUp ?? true,
+  )
 }
 
-export function apiDelete<T>(path: string) {
-  return request<T>(path, { method: 'DELETE' })
+export function apiDelete<T>(path: string, options?: ApiRequestOptions) {
+  return request<T>(path, { method: 'DELETE', signal: options?.signal }, options?.allowStepUp ?? true)
 }
 
 export async function apiUpload<T>(path: string, form: FormData, allowStepUp = true): Promise<T> {
@@ -123,5 +161,5 @@ export async function apiUpload<T>(path: string, form: FormData, allowStepUp = t
     await waitForStepUp()
     return apiUpload<T>(path, form, false)
   }
-  return parseResponse<T>(response)
+  return parseResponse<T>(path, response)
 }

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { Info, X } from 'lucide-react'
 import { classNames, healthLabel, healthTone } from '../lib/format'
 
@@ -106,6 +106,7 @@ export function HealthRing({ score, size = 44 }: { score: number; size?: number 
 }
 
 export function Sparkline({ data, tone = 'brand' }: { data: number[]; tone?: 'brand' | 'success' | 'danger' }) {
+  if (data.length < 2) return null
   const max = Math.max(...data)
   const min = Math.min(...data)
   const points = data
@@ -210,6 +211,19 @@ export function Drawer({
   footer?: ReactNode
   width?: number
 }) {
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.body.style.overflow = prevOverflow
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [open, onClose])
   if (!open) return null
   return (
     <div className="drawer-overlay" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
@@ -243,6 +257,19 @@ export function Modal({
   onClose: () => void
   footer?: ReactNode
 }) {
+  useEffect(() => {
+    if (!open) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+    }
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.body.style.overflow = prevOverflow
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [open, onClose])
   if (!open) return null
   return (
     <div className="modal-overlay" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>

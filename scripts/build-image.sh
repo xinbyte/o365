@@ -1,18 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IMAGE="${IMAGE:-xinb/o365:2.0.0}"
-PUSH="${PUSH:-true}"
-
-cd "$ROOT"
-
-echo "构建镜像: $IMAGE"
-docker build -t "$IMAGE" .
+PLATFORMS="${PLATFORMS:-linux/amd64,linux/arm64}"
+PUSH="${PUSH:-false}"
+TAG="${IMAGE##*:}"
+if [ "$TAG" = "$IMAGE" ]; then
+  TAG="2.0.0"
+fi
 
 if [ "$PUSH" = "true" ]; then
-  echo "推送镜像: $IMAGE"
-  docker push "$IMAGE"
+  docker buildx build --platform "$PLATFORMS" --build-arg VERSION="$TAG" -t "$IMAGE" --push .
 else
-  echo "PUSH=false，跳过推送"
+  docker build --build-arg VERSION="$TAG" -t "$IMAGE" .
 fi

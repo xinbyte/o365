@@ -36,6 +36,7 @@ import {
 } from './icons'
 import { useTheme } from '../lib/theme'
 import { useTenant } from '../lib/tenant'
+import { isSafeInternalHref } from '../lib/safe'
 import { useLanguage } from '../lib/i18n'
 import { useData, useJobs, useNotifications } from '../lib/data'
 import { useAuth } from '../lib/auth'
@@ -374,7 +375,7 @@ export default function AppShell() {
                       key={item.id}
                       onClick={() => {
                         void markRead([item.id])
-                        navigate(item.href)
+                        if (isSafeInternalHref(item.href)) navigate(item.href)
                         setNotificationsOpen(false)
                       }}
                     >

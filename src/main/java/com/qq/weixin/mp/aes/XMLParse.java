@@ -77,10 +77,11 @@ class XMLParse {
 			Element root = document.getDocumentElement();
 			NodeList nodelist1 = root.getElementsByTagName("Encrypt");
 			result[0] = 0;
+			if (nodelist1.getLength() == 0) { throw new AesException(AesException.ParseXmlError); }
 			result[1] = nodelist1.item(0).getTextContent();
 			return result;
 		} catch (Exception e) {
-			e.printStackTrace();
+			// suppressed stack trace
 			throw new AesException(AesException.ParseXmlError);
 		}
 	}

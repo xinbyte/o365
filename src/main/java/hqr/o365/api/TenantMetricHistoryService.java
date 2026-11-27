@@ -6,6 +6,7 @@ import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import hqr.o365.dao.TaTenantMetricDailyRepo;
 import hqr.o365.domain.TaTenantMetric;
@@ -17,6 +18,7 @@ public class TenantMetricHistoryService {
     @Autowired
     private TaTenantMetricDailyRepo repo;
 
+    @Transactional
     public void record(TaTenantMetric metric) {
         if (metric == null || metric.getTenantId() == null) return;
         String date = LocalDate.now().toString();

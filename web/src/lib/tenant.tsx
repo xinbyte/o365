@@ -1,6 +1,7 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
 import { apiPost, IS_BACKEND } from '../api/client'
 import { useData } from './data'
+import { safeStorageGet, safeStorageSet } from './safe'
 import type { Tenant } from '../types'
 
 interface TenantContextValue {
@@ -35,22 +36,24 @@ const TenantContext = createContext<TenantContextValue | null>(null)
 
 export function TenantProvider({ children }: { children: ReactNode }) {
   const { tenants } = useData()
-  const [currentId, setCurrentIdState] = useState(() => localStorage.getItem('o365-tenant') ?? '')
-  const setCurrentId = (id: string) => {
+  const [currentId, setCurrentIdState] = useState(() => safeStorageGet('o365-tenant') ?? '')
+  const setCurrentId = useCallback((id: string) => {
     setCurrentIdState(id)
-    localStorage.setItem('o365-tenant', id)
-  }
-  const activateTenant = async (id: string) => {
+    safeStorageSet('o365-tenant', id)
+  }, [])
+  const activateTenant = useCallback(async (id: string) => {
     if (IS_BACKEND) await apiPost(`/tenants/${id}/activate`)
     setCurrentId(id)
-  }
-  const fallback = tenants.find((tenant) => tenant.selected) ?? tenants[0] ?? placeholder
-  const value = useMemo<TenantContextValue>(() => ({
-    tenants,
-    current: tenants.find((tenant) => tenant.id === currentId) ?? fallback,
-    setCurrentId,
-    activateTenant,
-  }), [currentId, tenants])
+  }, [setCurrentId])
+  const value = useMemo<TenantContextValue>(() => {
+    const fallback = tenants.find((tenant) => tenant.selected) ?? tenants[0] ?? placeholder
+    return {
+      tenants,
+      current: tenants.find((tenant) => tenant.id === currentId) ?? fallback,
+      setCurrentId,
+      activateTenant,
+    }
+  }, [currentId, tenants, setCurrentId, activateTenant])
 
   return <TenantContext.Provider value={value}>{children}</TenantContext.Provider>
 }

@@ -8,10 +8,18 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.Table;
 
 import hqr.o365.config.EncryptedStringConverter;
 
 @Entity
+@Table(
+	name = "ta_app_rpt",
+	indexes = {
+		@Index(name = "idx_ta_app_rpt_tenant_id", columnList = "tenantId")
+	}
+)
 public class TaAppRpt {
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)

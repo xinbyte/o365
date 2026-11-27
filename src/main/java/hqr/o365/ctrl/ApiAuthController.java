@@ -71,6 +71,7 @@ public class ApiAuthController {
     private boolean trustForwardedHeaders;
 
     private final SecurityContextRepository contextRepository = new HttpSessionSecurityContextRepository();
+    private final Object setupLock = new Object();
 
     @GetMapping("/setup")
     public Map<String, Object> setupStatus() {
@@ -83,9 +84,6 @@ public class ApiAuthController {
     @PostMapping("/setup")
     public ResponseEntity<Map<String, Object>> setup(@RequestBody Map<String, String> body,
                                                      HttpServletRequest request) {
-        if (!setupAvailable()) {
-            return ResponseEntity.status(403).body(error("SETUP_CLOSED", "First-time setup is no longer available"));
-        }
         String ip = clientIp(request);
         if (!rateLimitService.allow("setup:" + ip, 5, 10 * 60 * 1000L)) {
             return ResponseEntity.status(429).body(error("RATE_LIMITED", "Too many setup attempts. Try again later."));
@@ -95,24 +93,29 @@ public class ApiAuthController {
         if (username.isEmpty() || password == null || password.isEmpty()) {
             return ResponseEntity.badRequest().body(error("INVALID_REQUEST", "username and password are required"));
         }
-        if (userRepo.findByUserId(username) != null) {
-            return ResponseEntity.status(409).body(error("USERNAME_TAKEN", "Username already exists"));
-        }
-        if (migrationRunner.hasEncryptedData()) {
-            return ResponseEntity.status(409).body(error("ENCRYPTED_DATA_EXISTS",
-                    "Encrypted data exists but no administrator key is available. Restore the database backup and administrator credentials."));
-        }
-        TaUser user = new TaUser();
-        user.setUserId(username);
-        user.setPasswd(password);
-        user.setRole("ADMIN");
-        user.setEnabled(true);
-        user.setWrappedDek(crypto.initializeAndWrap(password));
-        try {
-            regUser.save(user);
-        } catch (RuntimeException ex) {
-            crypto.lock();
-            throw ex;
+        synchronized (setupLock) {
+            if (!setupAvailable()) {
+                return ResponseEntity.status(403).body(error("SETUP_CLOSED", "First-time setup is no longer available"));
+            }
+            if (userRepo.findByUserId(username) != null) {
+                return ResponseEntity.status(409).body(error("USERNAME_TAKEN", "Username already exists"));
+            }
+            if (migrationRunner.hasEncryptedData()) {
+                return ResponseEntity.status(409).body(error("ENCRYPTED_DATA_EXISTS",
+                        "Encrypted data exists but no administrator key is available. Restore the database backup and administrator credentials."));
+            }
+            TaUser user = new TaUser();
+            user.setUserId(username);
+            user.setPasswd(password);
+            user.setRole("ADMIN");
+            user.setEnabled(true);
+            user.setWrappedDek(crypto.initializeAndWrap(password));
+            try {
+                regUser.save(user);
+            } catch (RuntimeException ex) {
+                crypto.lock();
+                throw ex;
+            }
         }
         return ResponseEntity.ok(Collections.singletonMap("data", Collections.singletonMap("ok", true)));
     }
@@ -207,9 +210,9 @@ public class ApiAuthController {
         if (!rateLimitService.allow("stepup:" + current.getName(), 10, 5 * 60 * 1000L)) {
             return ResponseEntity.status(429).body(error("RATE_LIMITED", "Too many re-authentication attempts. Try again later."));
         }
-        try {
-            authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(current.getName(), password));
-        } catch (AuthenticationException ex) {
+        TaUser dbUser = userRepo.findByUserId(current.getName());
+        if (dbUser == null || !Boolean.TRUE.equals(dbUser.getEnabled()) || dbUser.getPasswd() == null
+                || !passwordEncoder.matches(password, dbUser.getPasswd())) {
             return ResponseEntity.status(401).body(error("REAUTH_FAILED", "Current administrator password is incorrect"));
         }
         request.getSession(true).setAttribute(StepUpFilter.SESSION_KEY, System.currentTimeMillis());
@@ -225,6 +228,7 @@ public class ApiAuthController {
         if (request.getSession(false) != null) request.getSession(false).invalidate();
         return Collections.singletonMap("data", Collections.singletonMap("ok", true));
     }
+
 
     private boolean isAdminRole(String role) {
         return role == null || role.trim().isEmpty() || "ADMIN".equalsIgnoreCase(role.trim());

@@ -18,14 +18,6 @@ import org.springframework.stereotype.Component;
 
 /**
  * Envelope encryption service (DEK + PBKDF2-derived KEK).
- *
- * - A random 256-bit Data Encryption Key (DEK) encrypts all stored tenant secrets
- *   and sensitive system settings using AES-256-GCM ("enc:v1:...").
- * - The DEK is never persisted in plaintext; instead it is wrapped ("dek:v1:...")
- *   using a Key Encryption Key (KEK) derived from an administrator's password via
- *   PBKDF2WithHmacSHA256.
- * - On restart, the vault starts locked until an administrator authenticates,
- *   unwrapping the DEK into memory. Password changes atomically re-wrap the DEK.
  */
 @Component
 public class SecretCryptoService {
@@ -67,7 +59,7 @@ public class SecretCryptoService {
         return activeDek != null;
     }
 
-    public void lock() {
+    public synchronized void lock() {
         this.activeDek = null;
     }
 
@@ -75,46 +67,94 @@ public class SecretCryptoService {
         return value != null && value.startsWith(DATA_PREFIX);
     }
 
-    /**
-     * Generates a fresh 256-bit DEK in memory and returns its wrapped form
-     * encrypted under the supplied administrator password.
-     */
     public synchronized String initializeAndWrap(String adminPassword) {
         if (this.activeDek != null) {
             throw new IllegalStateException("Encryption vault already has an active DEK");
         }
         byte[] rawDek = new byte[KEY_BYTES];
-        secureRandom.nextBytes(rawDek);
-        this.activeDek = new SecretKeySpec(rawDek, "AES");
-        return wrapRawDek(rawDek, adminPassword);
+        try {
+            secureRandom.nextBytes(rawDek);
+            String wrapped = wrapRawDek(rawDek, adminPassword);
+            this.activeDek = new SecretKeySpec(rawDek, "AES");
+            return wrapped;
+        } finally {
+            Arrays.fill(rawDek, (byte) 0);
+        }
     }
 
-    /**
-     * Wraps the currently unlocked in-memory DEK for a new or updated admin password.
-     */
     public synchronized String wrapCurrentDek(String adminPassword) {
         SecretKeySpec dek = requireDek();
-        return wrapRawDek(dek.getEncoded(), adminPassword);
+        byte[] encoded = dek.getEncoded();
+        try {
+            return wrapRawDek(encoded, adminPassword);
+        } finally {
+            if (encoded != null) {
+                Arrays.fill(encoded, (byte) 0);
+            }
+        }
     }
 
-    /**
-     * Unwraps a stored DEK using the administrator's password and loads it into memory.
-     */
     public synchronized void unlockWithPassword(String wrappedDek, String adminPassword) {
         byte[] rawDek = unwrapRawDek(wrappedDek, adminPassword);
-        if (rawDek.length != KEY_BYTES) {
-            throw new IllegalStateException("Invalid DEK length");
+        try {
+            if (rawDek.length != KEY_BYTES) {
+                throw new IllegalStateException("Invalid DEK length");
+            }
+            this.activeDek = new SecretKeySpec(rawDek, "AES");
+        } finally {
+            Arrays.fill(rawDek, (byte) 0);
         }
-        this.activeDek = new SecretKeySpec(rawDek, "AES");
     }
 
     /**
-     * Atomically re-wraps an existing wrapped DEK from oldPassword to newPassword.
+     * Verifies that the supplied password can unwrap the wrapped DEK without
+     * publishing the DEK into the global in-memory vault.
      */
+    public void verifyWrappedDek(String wrappedDek, String adminPassword) {
+        byte[] rawDek = unwrapRawDek(wrappedDek, adminPassword);
+        try {
+            if (rawDek.length != KEY_BYTES) {
+                throw new IllegalStateException("Invalid DEK length");
+            }
+        } finally {
+            Arrays.fill(rawDek, (byte) 0);
+        }
+    }
+
+    /**
+     * Decrypts a single ciphertext using a temporarily unwrapped DEK without
+     * mutating the global vault state.
+     */
+    public String decryptWithWrappedDek(String stored, String wrappedDek, String adminPassword) {
+        if (stored == null || stored.isEmpty() || !isEncrypted(stored)) {
+            return stored;
+        }
+        byte[] rawDek = unwrapRawDek(wrappedDek, adminPassword);
+        byte[] plain = null;
+        try {
+            if (rawDek.length != KEY_BYTES) {
+                throw new IllegalStateException("Invalid DEK length");
+            }
+            SecretKeySpec tempDek = new SecretKeySpec(rawDek, "AES");
+            plain = aesGcmDecrypt(tempDek, stored.substring(DATA_PREFIX.length()));
+            return new String(plain, StandardCharsets.UTF_8);
+        } finally {
+            Arrays.fill(rawDek, (byte) 0);
+            if (plain != null) {
+                Arrays.fill(plain, (byte) 0);
+            }
+        }
+    }
+
     public synchronized String rewrapDek(String existingWrappedDek, String oldPassword, String newPassword) {
         byte[] rawDek = unwrapRawDek(existingWrappedDek, oldPassword);
-        this.activeDek = new SecretKeySpec(rawDek, "AES");
-        return wrapRawDek(rawDek, newPassword);
+        try {
+            String wrapped = wrapRawDek(rawDek, newPassword);
+            this.activeDek = new SecretKeySpec(rawDek, "AES");
+            return wrapped;
+        } finally {
+            Arrays.fill(rawDek, (byte) 0);
+        }
     }
 
     public String encrypt(String plaintext) {
@@ -125,7 +165,12 @@ public class SecretCryptoService {
             return plaintext;
         }
         SecretKeySpec dek = requireDek();
-        return DATA_PREFIX + aesGcmEncrypt(dek, plaintext.getBytes(StandardCharsets.UTF_8));
+        byte[] plainBytes = plaintext.getBytes(StandardCharsets.UTF_8);
+        try {
+            return DATA_PREFIX + aesGcmEncrypt(dek, plainBytes);
+        } finally {
+            Arrays.fill(plainBytes, (byte) 0);
+        }
     }
 
     public String decrypt(String stored) {
@@ -133,12 +178,15 @@ public class SecretCryptoService {
             return stored;
         }
         if (!isEncrypted(stored)) {
-            // Backward compatibility for legacy plaintext values prior to first admin unlock migration.
             return stored;
         }
         SecretKeySpec dek = requireDek();
         byte[] plain = aesGcmDecrypt(dek, stored.substring(DATA_PREFIX.length()));
-        return new String(plain, StandardCharsets.UTF_8);
+        try {
+            return new String(plain, StandardCharsets.UTF_8);
+        } finally {
+            Arrays.fill(plain, (byte) 0);
+        }
     }
 
     private SecretKeySpec requireDek() {
@@ -179,14 +227,18 @@ public class SecretCryptoService {
     }
 
     private SecretKeySpec deriveKek(String password, byte[] salt) {
+        byte[] keyBytes = null;
         try {
             PBEKeySpec spec = new PBEKeySpec(password.toCharArray(), salt, PBKDF2_ITERATIONS, KEY_BYTES * 8);
             try {
                 SecretKeyFactory factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
-                byte[] keyBytes = factory.generateSecret(spec).getEncoded();
+                keyBytes = factory.generateSecret(spec).getEncoded();
                 return new SecretKeySpec(keyBytes, "AES");
             } finally {
                 spec.clearPassword();
+                if (keyBytes != null) {
+                    Arrays.fill(keyBytes, (byte) 0);
+                }
             }
         } catch (Exception ex) {
             throw new IllegalStateException("Failed to derive KEK", ex);

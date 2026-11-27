@@ -19,6 +19,7 @@ import { ApplicationGlyph, DomainGlyph, InvitationGlyph, LicenseGlyph, UsersGlyp
 import { apiDelete, apiPatch, apiPost, IS_BACKEND } from '../api/client'
 import { pct } from '../lib/format'
 import { useTenant } from '../lib/tenant'
+import { exportCsv } from '../lib/safe'
 import { useData, useTenantApplications, useTenantDomains, useTenantInvitations, useTenantLicenses, useTenantUsers } from '../lib/data'
 import { useToast } from '../lib/toast'
 import { useAuth } from '../lib/auth'
@@ -112,18 +113,11 @@ export function LicensingPage() {
   }
 
   const exportLicenses = () => {
-    const header = ['sku', 'code', 'skuPartNumber', 'skuId', 'status', 'total', 'assigned', 'available', 'utilizationPercent']
-    const lines = [header.join(',')]
-    for (const sku of licenses) {
-      const values = [sku.name, sku.code ?? '', sku.skuPartNumber ?? '', sku.skuId ?? sku.id, sku.status, sku.total, sku.assigned, Math.max(0, sku.total - sku.assigned), pct(sku.assigned, sku.total)]
-      lines.push(values.map((value) => `"${String(value ?? '').replace(/"/g, '""')}"`).join(','))
-    }
-    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' })
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(blob)
-    link.download = 'o365-licenses.csv'
-    link.click()
-    URL.revokeObjectURL(link.href)
+    exportCsv(
+      'o365-licenses.csv',
+      ['sku', 'code', 'skuPartNumber', 'skuId', 'status', 'total', 'assigned', 'available', 'utilizationPercent'],
+      licenses.map((sku) => [sku.name, sku.code ?? '', sku.skuPartNumber ?? '', sku.skuId ?? sku.id, sku.status, sku.total, sku.assigned, Math.max(0, sku.total - sku.assigned), pct(sku.assigned, sku.total)]),
+    )
   }
 
   const assignLicense = async () => {

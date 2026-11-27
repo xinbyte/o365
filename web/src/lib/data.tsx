@@ -82,7 +82,7 @@ function useDebouncedValue<T>(value: T, delay: number): T {
   return debounced
 }
 
-export function useTenantUsers(tenantId: string, query: TenantUserQuery = {}) {
+export function useTenantUsers(tenantId: string, query: TenantUserQuery = {}, enabled = true) {
   const page = Math.max(1, query.page ?? 1)
   const size = Math.min(100, Math.max(1, query.size ?? 50))
   const q = query.q ?? ''
@@ -96,7 +96,11 @@ export function useTenantUsers(tenantId: string, query: TenantUserQuery = {}) {
   const [loading, setLoading] = useState(IS_BACKEND)
   const [error, setError] = useState<string | null>(null)
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (signal?: AbortSignal) => {
+    if (!enabled || tenantId === 'none') {
+      setLoading(false)
+      return
+    }
     if (!IS_BACKEND) {
       const needle = debouncedQ.trim().toLowerCase()
       const rows = mockUsers.filter((user) => {
@@ -125,105 +129,123 @@ export function useTenantUsers(tenantId: string, query: TenantUserQuery = {}) {
       if (status && status !== 'all') params.set('status', status)
       if (role && role !== 'all') params.set('role', role)
       if (license && license !== 'all') params.set('license', license)
-      const result = await apiGet<{ data: User[]; meta?: TenantUserMeta }>(`/tenants/${tenantId}/users?${params.toString()}`)
+      const result = await apiGet<{ data: User[]; meta?: TenantUserMeta }>(`/tenants/${tenantId}/users?${params.toString()}`, { signal })
       setUsers(result.data)
       setMeta(result.meta ?? { total: result.data.length, page, size })
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return
       setError(err instanceof Error ? err.message : 'Unable to load users')
       setUsers([])
       setMeta({ total: 0, page, size })
     } finally {
       setLoading(false)
     }
-  }, [tenantId, page, size, debouncedQ, status, role, license])
+  }, [tenantId, page, size, debouncedQ, status, role, license, enabled])
 
   useEffect(() => {
-    void refresh()
+    const controller = new AbortController()
+    void refresh(controller.signal)
+    return () => controller.abort()
   }, [refresh])
 
   return { users, setUsers, loading, error, meta, refresh }
 }
 
-export function useTenantLicenses(tenantId: string) {
+export function useTenantLicenses(tenantId: string, enabled = true) {
   const [licenses, setLicenses] = useState<LicenseSku[]>(IS_BACKEND ? [] : mockLicenseSkus)
   const [loading, setLoading] = useState(IS_BACKEND)
   const [error, setError] = useState<string | null>(null)
 
-  const refresh = async () => {
-    if (!IS_BACKEND) return
+  const refresh = useCallback(async (signal?: AbortSignal) => {
+    if (!IS_BACKEND || !enabled || tenantId === 'none') {
+      setLoading(false)
+      return
+    }
     setLoading(true)
     setError(null)
     try {
-      const result = await apiGet<{ data: LicenseSku[] }>(`/tenants/${tenantId}/licenses`)
+      const result = await apiGet<{ data: LicenseSku[] }>(`/tenants/${tenantId}/licenses`, { signal })
       setLicenses(result.data)
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return
       setLicenses([])
       setError(err instanceof Error ? err.message : 'Unable to load licenses')
     } finally {
       setLoading(false)
     }
-  }
+  }, [tenantId, enabled])
 
   useEffect(() => {
-    void refresh()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tenantId])
+    const controller = new AbortController()
+    void refresh(controller.signal)
+    return () => controller.abort()
+  }, [refresh])
 
   return { licenses, loading, error, refresh }
 }
 
-export function useTenantApplications(tenantId: string) {
+export function useTenantApplications(tenantId: string, enabled = true) {
   const [applications, setApplications] = useState<AppRegistration[]>(IS_BACKEND ? [] : mockApps)
   const [loading, setLoading] = useState(IS_BACKEND)
   const [error, setError] = useState<string | null>(null)
 
-  const refresh = async () => {
-    if (!IS_BACKEND) return
+  const refresh = useCallback(async (signal?: AbortSignal) => {
+    if (!IS_BACKEND || !enabled || tenantId === 'none') {
+      setLoading(false)
+      return
+    }
     setLoading(true)
     setError(null)
     try {
-      const result = await apiGet<{ data: AppRegistration[] }>(`/tenants/${tenantId}/applications`)
+      const result = await apiGet<{ data: AppRegistration[] }>(`/tenants/${tenantId}/applications`, { signal })
       setApplications(result.data)
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return
       setApplications([])
       setError(err instanceof Error ? err.message : 'Unable to load applications')
     } finally {
       setLoading(false)
     }
-  }
+  }, [tenantId, enabled])
 
   useEffect(() => {
-    void refresh()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tenantId])
+    const controller = new AbortController()
+    void refresh(controller.signal)
+    return () => controller.abort()
+  }, [refresh])
 
   return { applications, loading, error, refresh }
 }
 
-export function useTenantDomains(tenantId: string) {
+export function useTenantDomains(tenantId: string, enabled = true) {
   const [domains, setDomains] = useState<DomainRecord[]>(IS_BACKEND ? [] : mockDomains)
   const [loading, setLoading] = useState(IS_BACKEND)
   const [error, setError] = useState<string | null>(null)
 
-  const refresh = async () => {
-    if (!IS_BACKEND) return
+  const refresh = useCallback(async (signal?: AbortSignal) => {
+    if (!IS_BACKEND || !enabled || tenantId === 'none') {
+      setLoading(false)
+      return
+    }
     setLoading(true)
     setError(null)
     try {
-      const result = await apiGet<{ data: DomainRecord[] }>(`/tenants/${tenantId}/domains`)
+      const result = await apiGet<{ data: DomainRecord[] }>(`/tenants/${tenantId}/domains`, { signal })
       setDomains(result.data)
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return
       setDomains([])
       setError(err instanceof Error ? err.message : 'Unable to load domains')
     } finally {
       setLoading(false)
     }
-  }
+  }, [tenantId, enabled])
 
   useEffect(() => {
-    void refresh()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tenantId])
+    const controller = new AbortController()
+    void refresh(controller.signal)
+    return () => controller.abort()
+  }, [refresh])
 
   return { domains, loading, error, refresh }
 }
@@ -251,8 +273,11 @@ export function useAuditEvents(query: AuditQuery = {}) {
   const [error, setError] = useState<string | null>(null)
   const [meta, setMeta] = useState<{ total: number; page: number; size: number }>({ total: 0, page, size })
 
-  const refresh = useCallback(async () => {
-    if (!IS_BACKEND) return
+  const refresh = useCallback(async (signal?: AbortSignal) => {
+    if (!IS_BACKEND || tenantId === 'none') {
+      setLoading(false)
+      return
+    }
     setLoading(true)
     setError(null)
     try {
@@ -261,10 +286,11 @@ export function useAuditEvents(query: AuditQuery = {}) {
       if (actor) params.set('actor', actor)
       if (action) params.set('action', action)
       if (target) params.set('target', target)
-      const result = await apiGet<{ data: Array<AuditEvent & { createdAt?: string | number }>; meta?: { total?: number; page?: number; size?: number } }>(`/audit?${params.toString()}`)
+      const result = await apiGet<{ data: Array<AuditEvent & { createdAt?: string | number }>; meta?: { total?: number; page?: number; size?: number } }>(`/audit?${params.toString()}`, { signal })
       setEvents(result.data.map((event) => ({ ...event, time: auditTime(event.createdAt) })))
       setMeta({ total: result.meta?.total ?? result.data.length, page, size })
     } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return
       setError(err instanceof Error ? err.message : 'Unable to load audit events')
       setEvents([])
       setMeta({ total: 0, page, size })
@@ -274,7 +300,9 @@ export function useAuditEvents(query: AuditQuery = {}) {
   }, [tenantId, actor, action, target, page, size])
 
   useEffect(() => {
-    void refresh()
+    const controller = new AbortController()
+    void refresh(controller.signal)
+    return () => controller.abort()
   }, [refresh])
 
   return { events, loading, error, meta, refresh }
@@ -353,9 +381,31 @@ export function useJobs(tenantId?: string) {
   }, [tenantId])
 
   useEffect(() => {
-    void refresh()
-    const timer = window.setInterval(() => { void refresh() }, 3000)
-    return () => window.clearInterval(timer)
+    let cancelled = false
+    let timer = 0
+    const poll = async () => {
+      if (cancelled) return
+      if (document.visibilityState === 'visible') {
+        await refresh()
+      }
+      if (!cancelled) {
+        const delay = document.visibilityState === 'visible' ? 5000 : 15000
+        timer = window.setTimeout(() => { void poll() }, delay)
+      }
+    }
+    void poll()
+    const onVis = () => {
+      if (document.visibilityState === 'visible' && !cancelled) {
+        window.clearTimeout(timer)
+        void poll()
+      }
+    }
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVis)
+    }
   }, [refresh])
 
   const cancel = useCallback(async (id: string) => {

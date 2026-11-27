@@ -15,8 +15,6 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * Rejects cross-site browser writes to the session-authenticated API.
- * Validates exact scheme, host, and normalized port against the resolved request
- * origin without trusting raw X-Forwarded-Host headers directly.
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 20)
@@ -25,7 +23,8 @@ public class SameOriginFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain filterChain) throws ServletException, IOException {
-        if (!request.getRequestURI().startsWith("/api/v1/") || isSafeMethod(request.getMethod())) {
+        String path = normalizedPath(request);
+        if (!path.startsWith("/api/v1/") || isSafeMethod(request.getMethod())) {
             filterChain.doFilter(request, response);
             return;
         }
@@ -41,19 +40,39 @@ public class SameOriginFilter extends OncePerRequestFilter {
                 reject(response);
                 return;
             }
-        } else if (!isBootstrapRequest(request.getRequestURI())) {
-            // Browser mutations must carry Origin or Referer. Cookie
-            // SameSite=Lax is the first layer; this is the second.
+        } else if (!isBootstrapRequest(path) || !isNonFormContentType(request)) {
             reject(response);
             return;
         }
         filterChain.doFilter(request, response);
     }
 
+    private String normalizedPath(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        if (uri == null) return "";
+        String contextPath = request.getContextPath();
+        if (contextPath != null && !contextPath.isEmpty() && uri.startsWith(contextPath)) {
+            uri = uri.substring(contextPath.length());
+        }
+        while (uri.contains("//")) {
+            uri = uri.replace("//", "/");
+        }
+        return uri;
+    }
+
     private boolean isBootstrapRequest(String uri) {
         return "/api/v1/auth/login".equals(uri)
                 || "/api/v1/auth/setup".equals(uri)
                 || "/api/v1/invitations/register".equals(uri);
+    }
+
+    private boolean isNonFormContentType(HttpServletRequest request) {
+        String contentType = request.getContentType();
+        if (contentType != null && contentType.toLowerCase().startsWith("application/json")) {
+            return true;
+        }
+        String requestedWith = request.getHeader("X-Requested-With");
+        return requestedWith != null && !requestedWith.trim().isEmpty();
     }
 
     private boolean isSafeMethod(String method) {

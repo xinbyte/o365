@@ -1,3 +1,6 @@
+import { Link } from 'react-router-dom'
+import { API_BASE } from '../api/client'
+import { exportCsv } from '../lib/safe'
 import { ArrowRight, BarChart3, CalendarDays, Download, FileSpreadsheet, HardDrive, KeyRound, Mail, Play, RefreshCw } from 'lucide-react'
 import { usePortfolioHistory, useReports, useSettings } from '../lib/data'
 import { useTenant } from '../lib/tenant'
@@ -42,18 +45,11 @@ export default function ReportsPage() {
   }
 
   const exportHistory = () => {
-    const header = ['tenant', 'appId', 'reportDate', 'users', 'globalAdmins', 'enabledAdmins', 'disabledAdmins', 'spo']
-    const lines = [header.join(',')]
-    for (const report of reports) {
-      lines.push([report.remarks, report.appId, formatDate(report.rptDt), report.totalUser, report.totalGlobalAdmin, report.enableGlobalAdmin, report.disableGlobalAdmin, report.spo]
-        .map((value) => `"${String(value ?? '').replace(/"/g, '""')}"`).join(','))
-    }
-    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' })
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(blob)
-    link.download = 'o365-report-history.csv'
-    link.click()
-    URL.revokeObjectURL(link.href)
+    exportCsv(
+      'o365-report-history.csv',
+      ['tenant', 'appId', 'reportDate', 'users', 'globalAdmins', 'enabledAdmins', 'disabledAdmins', 'spo'],
+      reports.map((report) => [report.remarks, report.appId, formatDate(report.rptDt), report.totalUser, report.totalGlobalAdmin, report.enableGlobalAdmin, report.disableGlobalAdmin, report.spo]),
+    )
   }
 
   return (
@@ -92,11 +88,11 @@ export default function ReportsPage() {
               </div>
               <div className="report-card-actions">
                 {exportable ? (
-                  <a className="btn btn-secondary btn-sm" href={`/api/v1/reports/export/${report.id}`} download>
+                  <a className="btn btn-secondary btn-sm" href={`${API_BASE}/reports/export/${report.id}`} download>
                     <Download size={14} /> Download CSV
                   </a>
                 ) : usageFile ? (
-                  <a className="btn btn-secondary btn-sm" href={`/api/v1/tenants/${current.id}/usage/${usageFile}/csv`} download>
+                  <a className="btn btn-secondary btn-sm" href={`${API_BASE}/tenants/${current.id}/usage/${usageFile}/csv`} download>
                     <Download size={14} /> Download CSV
                   </a>
                 ) : (
@@ -134,7 +130,7 @@ export default function ReportsPage() {
           <div className="schedule-list">
             <div className="schedule-item"><div><strong>Tenant health</strong><span>{reportCron}</span></div><Badge tone={reportEnabled ? 'success' : 'neutral'}>{reportEnabled ? 'On' : 'Off'}</Badge></div>
           </div>
-          <button className="card-link" onClick={() => { window.location.href = '/app/settings' }}>Open settings <ArrowRight size={14} /></button>
+          <Link className="card-link" to="/settings">Open settings <ArrowRight size={14} /></Link>
         </Card>
       </div>
 
@@ -153,7 +149,7 @@ export default function ReportsPage() {
                   <td className="num">{report.totalUser}</td>
                   <td className="num">{report.totalGlobalAdmin}</td>
                   <td>{report.spo}</td>
-                  <td><a className="btn btn-ghost btn-xs" href={`/api/v1/reports/runs/${report.seqNo}/download`} target="_blank" rel="noreferrer"><Download size={13} /> CSV</a></td>
+                  <td><a className="btn btn-ghost btn-xs" href={`${API_BASE}/reports/runs/${report.seqNo}/download`} target="_blank" rel="noreferrer"><Download size={13} /> CSV</a></td>
                 </tr>
               ))}
               {!reports.length ? <tr><td colSpan={7}><div className="inline-empty">{loading ? 'Loading reports…' : reportsError ?? 'No report runs yet. Run a tenant health report to create one.'}</div></td></tr> : null}

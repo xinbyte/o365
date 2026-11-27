@@ -13,7 +13,13 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import jakarta.annotation.PreDestroy;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -94,11 +100,33 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
     }
 
     private final Map<String, RoleSnapshot> roleSnapshots = new ConcurrentHashMap<String, RoleSnapshot>();
-    private final Map<String, java.util.concurrent.locks.ReentrantLock> syncLocks =
-            new ConcurrentHashMap<String, java.util.concurrent.locks.ReentrantLock>();
+    private static final int SYNC_LOCK_STRIPES = 64;
+    private final java.util.concurrent.locks.ReentrantLock[] syncLocks = createSyncLocks();
+
+    private static java.util.concurrent.locks.ReentrantLock[] createSyncLocks() {
+        java.util.concurrent.locks.ReentrantLock[] locks = new java.util.concurrent.locks.ReentrantLock[SYNC_LOCK_STRIPES];
+        for (int i = 0; i < locks.length; i++) {
+            locks[i] = new java.util.concurrent.locks.ReentrantLock();
+        }
+        return locks;
+    }
 
     private final RestTemplate cloudflareRest = cloudflareTemplate();
     private final Map<String, Long> cloudflareCache = new ConcurrentHashMap<String, Long>();
+    private final ExecutorService fanoutPool = new ThreadPoolExecutor(
+            4, 4, 30L, TimeUnit.SECONDS,
+            new ArrayBlockingQueue<Runnable>(128),
+            r -> {
+                Thread t = new Thread(r, "o365-graph-fanout-");
+                t.setDaemon(true);
+                return t;
+            },
+            new ThreadPoolExecutor.CallerRunsPolicy());
+
+    @PreDestroy
+    public void shutdown() {
+        fanoutPool.shutdownNow();
+    }
 
     private static RestTemplate cloudflareTemplate() {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
@@ -157,13 +185,20 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         Catalog catalog = licenseCatalog(tenant);
         Map<String, String> roles = roleMap(tenant);
         List<Map<String, Object>> allRows = new ArrayList<Map<String, Object>>();
+        int scannedPages = 0;
+        boolean truncated = false;
         while (pageNode != null) {
             for (JsonNode user : pageNode.path("value")) {
                 Map<String, Object> dto = userDto(seqNo, user, catalog, roles);
                 if (matchesRole(dto, role) && matchesLicense(dto, license)) allRows.add(dto);
             }
+            scannedPages++;
             String next = pageNode.path("@odata.nextLink").asText(null);
             if (next == null || next.isEmpty()) break;
+            if (scannedPages >= 50) {
+                truncated = true;
+                break;
+            }
             pageNode = graph.getUrl(tenant, next, true);
         }
         int total = allRows.size();
@@ -178,6 +213,7 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         meta.put("total", total);
         meta.put("page", page);
         meta.put("size", size);
+        if (truncated) meta.put("truncated", true);
         return envelope(rows, meta);
     }
 
@@ -415,9 +451,10 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         TaOfficeInfo tenant = tenant(seqNo);
         Map<String, String> query = new LinkedHashMap<String, String>();
         query.put("$select", "capabilityStatus,skuId,skuPartNumber,consumedUnits,prepaidUnits");
-        JsonNode response = graph.get(tenant, "/subscribedSkus", query, false);
+        GraphClient.PageResult skuPages = graph.getAllPagesResult(tenant, "/subscribedSkus", query, false, 20);
+        List<JsonNode> skus = skuPages.getItems();
         List<Map<String, Object>> rows = new ArrayList<Map<String, Object>>();
-        for (JsonNode sku : response.path("value")) {
+        for (JsonNode sku : skus) {
             String skuId = sku.path("skuId").asText();
             String partNumber = sku.path("skuPartNumber").asText();
             String configuredName = configuredDecode(skuId, "");
@@ -442,6 +479,7 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         }
         Map<String, Object> meta = new LinkedHashMap<String, Object>();
         meta.put("total", rows.size());
+        meta.put("truncated", skuPages.isTruncated());
         return envelope(rows, meta);
     }
 
@@ -476,23 +514,31 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         TaOfficeInfo tenant = tenant(seqNo);
         Map<String, String> query = new LinkedHashMap<String, String>();
         query.put("$select", "id,isVerified,isDefault,authenticationType");
-        JsonNode response = graph.get(tenant, "/domains", query, false);
-        List<Map<String, Object>> rows = new ArrayList<Map<String, Object>>();
-        for (JsonNode domain : response.path("value")) {
-            boolean defaultDomain = domain.path("isDefault").asBoolean(false);
-            Map<String, Object> dto = new LinkedHashMap<String, Object>();
-            dto.put("id", domain.path("id").asText());
-            dto.put("domain", domain.path("id").asText());
-            dto.put("tenant", tenant.getRemarks());
-            dto.put("status", domain.path("isVerified").asBoolean(false) ? "Verified" : "Unverified");
-            dto.put("type", defaultDomain ? "Default" : "Custom");
-            String name = domain.path("id").asText();
-            dto.put("dns", dnsRecord(tenant, name));
-            dto.put("cloudflare", cloudflareZone(name));
-            rows.add(dto);
+        GraphClient.PageResult domainPages = graph.getAllPagesResult(tenant, "/domains", query, false, 20);
+        List<JsonNode> domainList = domainPages.getItems();
+        List<CompletableFuture<Map<String, Object>>> domainFutures = new ArrayList<CompletableFuture<Map<String, Object>>>(domainList.size());
+        for (JsonNode domain : domainList) {
+            domainFutures.add(CompletableFuture.supplyAsync(() -> {
+                boolean defaultDomain = domain.path("isDefault").asBoolean(false);
+                Map<String, Object> dto = new LinkedHashMap<String, Object>();
+                String name = domain.path("id").asText();
+                dto.put("id", name);
+                dto.put("domain", name);
+                dto.put("tenant", tenant.getRemarks());
+                dto.put("status", domain.path("isVerified").asBoolean(false) ? "Verified" : "Unverified");
+                dto.put("type", defaultDomain ? "Default" : "Custom");
+                dto.put("dns", dnsRecord(tenant, name));
+                dto.put("cloudflare", cloudflareZone(name));
+                return dto;
+            }, fanoutPool));
+        }
+        List<Map<String, Object>> rows = new ArrayList<Map<String, Object>>(domainFutures.size());
+        for (CompletableFuture<Map<String, Object>> f : domainFutures) {
+            rows.add(f.join());
         }
         Map<String, Object> meta = new LinkedHashMap<String, Object>();
         meta.put("total", rows.size());
+        meta.put("truncated", domainPages.isTruncated());
         return envelope(rows, meta);
     }
 
@@ -541,14 +587,12 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
     public Map<String, Object> refreshMetrics(int seqNo) {
         TaOfficeInfo tenant = tenant(seqNo);
         String key = tenant.getTenantId() == null ? String.valueOf(seqNo) : tenant.getTenantId();
-        java.util.concurrent.locks.ReentrantLock lock = syncLocks.computeIfAbsent(
-                key, ignored -> new java.util.concurrent.locks.ReentrantLock());
+        java.util.concurrent.locks.ReentrantLock lock = syncLocks[Math.floorMod(key.hashCode(), SYNC_LOCK_STRIPES)];
         lock.lock();
         try {
             return refreshMetricsLocked(tenant);
         } finally {
             lock.unlock();
-            if (!lock.hasQueuedThreads()) syncLocks.remove(key, lock);
         }
     }
 
@@ -559,8 +603,8 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         int activeAdmins = 0;
         Map<String, String> membersQuery = new LinkedHashMap<String, String>();
         membersQuery.put("$select", "id,displayName,accountEnabled");
-        JsonNode members = graph.get(tenant, "/directoryRoles/roleTemplateId=" + roleId + "/members", membersQuery, false);
-        for (JsonNode member : members.path("value")) {
+        List<JsonNode> members = graph.getAllPages(tenant, "/directoryRoles/roleTemplateId=" + roleId + "/members", membersQuery, false, 20);
+        for (JsonNode member : members) {
             admins++;
             if (member.path("accountEnabled").asBoolean(false)) activeAdmins++;
         }
@@ -573,9 +617,9 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         try {
             Map<String, String> skuQuery = new LinkedHashMap<String, String>();
             skuQuery.put("$select", "skuId,skuPartNumber,consumedUnits,prepaidUnits,servicePlans,capabilityStatus");
-            JsonNode skus = graph.get(tenant, "/subscribedSkus", skuQuery, false);
+            List<JsonNode> skus = graph.getAllPages(tenant, "/subscribedSkus", skuQuery, false, 20);
             skuDataAvailable = true;
-            for (JsonNode sku : skus.path("value")) {
+            for (JsonNode sku : skus) {
                 String capability = sku.path("capabilityStatus").asText("");
                 if (!"Suspended".equalsIgnoreCase(capability) && !"Disabled".equalsIgnoreCase(capability)) {
                     for (JsonNode plan : sku.path("servicePlans")) {
@@ -605,16 +649,16 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         try {
             Map<String, String> query = new LinkedHashMap<String, String>();
             query.put("$select", "id,isVerified,isDefault");
-            JsonNode domains = graph.get(tenant, "/domains", query, false);
-            for (JsonNode domain : domains.path("value")) {
+            List<JsonNode> domains = graph.getAllPages(tenant, "/domains", query, false, 20);
+            for (JsonNode domain : domains) {
                 domainsTotal++;
                 if (domain.path("isVerified").asBoolean(false)) domainsVerified++;
                 if (primaryDomain.isEmpty() && domain.path("isDefault").asBoolean(false)) {
                     primaryDomain = domain.path("id").asText("");
                 }
             }
-            if (primaryDomain.isEmpty() && domainsTotal > 0) {
-                primaryDomain = domains.path("value").path(0).path("id").asText("");
+            if (primaryDomain.isEmpty() && !domains.isEmpty()) {
+                primaryDomain = domains.get(0).path("id").asText("");
             }
         } catch (GraphException ignored) {
         }
@@ -764,50 +808,66 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         TaOfficeInfo tenant = tenant(seqNo);
         Map<String, String> query = new LinkedHashMap<String, String>();
         query.put("$select", "id,appId,displayName,passwordCredentials,requiredResourceAccess,createdDateTime");
-        JsonNode response = graph.get(tenant, "/applications", query, false);
-        List<Map<String, Object>> rows = new ArrayList<Map<String, Object>>();
-        for (JsonNode app : response.path("value")) {
+        GraphClient.PageResult appPages = graph.getAllPagesResult(tenant, "/applications", query, false, 20);
+        List<JsonNode> apps = appPages.getItems();
+        Map<String, JsonNode> sharedResourcePrincipals = new ConcurrentHashMap<String, JsonNode>();
+        List<CompletableFuture<Map<String, Object>>> appFutures = new ArrayList<CompletableFuture<Map<String, Object>>>();
+        for (JsonNode app : apps) {
             boolean configured = tenant.getAppId() != null && tenant.getAppId().equalsIgnoreCase(app.path("appId").asText());
             if (!configured && app.path("passwordCredentials").size() == 0) continue;
-            SecretInfo secret = secretFromApp(app);
-            Map<String, Object> permission = permissionSummary(tenant, app);
-            Map<String, Object> dto = new LinkedHashMap<String, Object>();
-            dto.put("id", app.path("appId").asText());
-            dto.put("objectId", app.path("id").asText());
-            dto.put("appId", app.path("appId").asText());
-            dto.put("name", app.path("displayName").asText());
-            dto.put("tenant", tenant.getRemarks());
-            dto.put("secretDays", secret.days);
-            dto.put("secretKnown", secret.known);
-            dto.put("secretEndDate", secret.endDate);
-            dto.put("secretCount", app.path("passwordCredentials").size());
-            List<Map<String, Object>> credentials = new ArrayList<Map<String, Object>>();
-            for (JsonNode credential : app.path("passwordCredentials")) {
-                Map<String, Object> item = new LinkedHashMap<String, Object>();
-                item.put("keyId", credential.path("keyId").asText());
-                item.put("displayName", credential.path("displayName").asText());
-                item.put("endDateTime", credential.path("endDateTime").asText());
-                credentials.add(item);
+            appFutures.add(CompletableFuture.supplyAsync(() -> {
+                SecretInfo secret = secretFromApp(app);
+                Map<String, Object> permission = permissionSummary(tenant, app, sharedResourcePrincipals);
+                Map<String, Object> dto = new LinkedHashMap<String, Object>();
+                dto.put("id", app.path("appId").asText());
+                dto.put("objectId", app.path("id").asText());
+                dto.put("appId", app.path("appId").asText());
+                dto.put("name", app.path("displayName").asText());
+                dto.put("tenant", tenant.getRemarks());
+                dto.put("secretDays", secret.days);
+                dto.put("secretKnown", secret.known);
+                dto.put("secretEndDate", secret.endDate);
+                dto.put("secretCount", app.path("passwordCredentials").size());
+                List<Map<String, Object>> credentials = new ArrayList<Map<String, Object>>();
+                for (JsonNode credential : app.path("passwordCredentials")) {
+                    Map<String, Object> item = new LinkedHashMap<String, Object>();
+                    item.put("keyId", credential.path("keyId").asText());
+                    item.put("displayName", credential.path("displayName").asText());
+                    item.put("endDateTime", credential.path("endDateTime").asText());
+                    credentials.add(item);
+                }
+                dto.put("credentials", credentials);
+                dto.put("permissions", permission.get("required"));
+                dto.put("grantedPermissions", permission.get("granted"));
+                dto.put("missing", permission.get("missing"));
+                dto.put("permissionsKnown", permission.get("known"));
+                dto.put("permissionsTruncated", permission.get("truncated"));
+                dto.put("permissionCheckError", permission.get("error"));
+                dto.put("lastValidated", null);
+                dto.put("configuredApp", configured);
+                return dto;
+            }, fanoutPool));
+        }
+        List<Map<String, Object>> rows = new ArrayList<Map<String, Object>>(appFutures.size());
+        boolean anyTruncated = appPages.isTruncated();
+        for (CompletableFuture<Map<String, Object>> f : appFutures) {
+            Map<String, Object> row = f.join();
+            if (Boolean.TRUE.equals(row.get("permissionsTruncated"))) {
+                anyTruncated = true;
             }
-            dto.put("credentials", credentials);
-            dto.put("permissions", permission.get("required"));
-            dto.put("grantedPermissions", permission.get("granted"));
-            dto.put("missing", permission.get("missing"));
-            dto.put("permissionsKnown", permission.get("known"));
-            dto.put("permissionCheckError", permission.get("error"));
-            dto.put("lastValidated", null);
-            dto.put("configuredApp", configured);
-            rows.add(dto);
+            rows.add(row);
         }
         Map<String, Object> meta = new LinkedHashMap<String, Object>();
         meta.put("total", rows.size());
+        meta.put("truncated", anyTruncated);
         return envelope(rows, meta);
     }
 
-    private Map<String, Object> permissionSummary(TaOfficeInfo tenant, JsonNode app) {
+    private Map<String, Object> permissionSummary(TaOfficeInfo tenant, JsonNode app, Map<String, JsonNode> resourcePrincipals) {
         int required = 0;
         int granted = 0;
         boolean known = true;
+        boolean truncated = false;
         String error = "";
         try {
             String appId = app.path("appId").asText();
@@ -820,8 +880,10 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
                 Set<String> appRoleGrants = new HashSet<String>();
                 Map<String, String> assignmentQuery = new LinkedHashMap<String, String>();
                 assignmentQuery.put("$select", "resourceId,appRoleId");
-                JsonNode assignments = graph.get(tenant, "/servicePrincipals/" + appSpId + "/appRoleAssignments", assignmentQuery, false);
-                for (JsonNode assignment : assignments.path("value")) {
+                GraphClient.PageResult assignmentPages = graph.getAllPagesResult(tenant, "/servicePrincipals/" + appSpId + "/appRoleAssignments", assignmentQuery, false, 20);
+                if (assignmentPages.isTruncated()) truncated = true;
+                List<JsonNode> assignments = assignmentPages.getItems();
+                for (JsonNode assignment : assignments) {
                     appRoleGrants.add(assignment.path("resourceId").asText() + "|" + assignment.path("appRoleId").asText());
                 }
 
@@ -831,8 +893,10 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
                     Map<String, String> grantQuery = new LinkedHashMap<String, String>();
                     grantQuery.put("$filter", "clientId eq '" + appSpId + "'");
                     grantQuery.put("$select", "resourceId,scope");
-                    JsonNode grants = graph.get(tenant, "/oauth2PermissionGrants", grantQuery, false);
-                    for (JsonNode grant : grants.path("value")) {
+                    GraphClient.PageResult grantPages = graph.getAllPagesResult(tenant, "/oauth2PermissionGrants", grantQuery, false, 20);
+                    if (grantPages.isTruncated()) truncated = true;
+                    List<JsonNode> grants = grantPages.getItems();
+                    for (JsonNode grant : grants) {
                         String resourceId = grant.path("resourceId").asText();
                         for (String scope : grant.path("scope").asText("").split(" ")) {
                             if (!scope.isEmpty()) delegatedGrants.add(resourceId + "|" + scope);
@@ -842,7 +906,6 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
                     delegatedAvailable = false;
                 }
 
-                Map<String, JsonNode> resourcePrincipals = new LinkedHashMap<String, JsonNode>();
                 for (JsonNode resource : app.path("requiredResourceAccess")) {
                     String resourceAppId = resource.path("resourceAppId").asText();
                     String resourceId = "";
@@ -892,6 +955,7 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         summary.put("granted", granted);
         summary.put("missing", Math.max(0, required - granted));
         summary.put("known", known);
+        summary.put("truncated", truncated);
         summary.put("error", error);
         return summary;
     }
@@ -1252,7 +1316,13 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         }
 
         RoleSnapshot snapshot = new RoleSnapshot(roles, assignments, now + 60_000L);
-        roleSnapshots.put(key, snapshot);
+        if (loaded || !assignments.isEmpty()) {
+            if (roleSnapshots.size() >= 512) {
+                roleSnapshots.entrySet().removeIf(e -> e.getValue().expiresAt <= now);
+                if (roleSnapshots.size() >= 512) roleSnapshots.clear();
+            }
+            roleSnapshots.put(key, snapshot);
+        }
         return snapshot;
     }
 
@@ -1293,11 +1363,12 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         long now = System.currentTimeMillis();
         if (cached != null && cached.expiresAt > now) return cached;
         Catalog catalog = new Catalog(now + 300_000L);
+        boolean ok = false;
         try {
             Map<String, String> query = new LinkedHashMap<String, String>();
             query.put("$select", "skuId,skuPartNumber");
-            JsonNode response = graph.get(tenant, "/subscribedSkus", query, false);
-            for (JsonNode sku : response.path("value")) {
+            List<JsonNode> skus = graph.getAllPages(tenant, "/subscribedSkus", query, false, 20);
+            for (JsonNode sku : skus) {
                 String skuId = sku.path("skuId").asText();
                 String partNumber = sku.path("skuPartNumber").asText();
                 String configuredName = configuredDecode(skuId, "");
@@ -1308,10 +1379,17 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
                 catalog.codes.put(skuId, configuredDecode(skuId,
                         LicenseNameCatalog.codeById(skuId, LicenseNameCatalog.code(partNumber))));
             }
+            ok = true;
         } catch (GraphException ignored) {
             // fall back to raw SKU IDs
         }
-        catalogs.put(key, catalog);
+        if (ok) {
+            if (catalogs.size() >= 512) {
+                catalogs.entrySet().removeIf(e -> e.getValue().expiresAt <= now);
+                if (catalogs.size() >= 512) catalogs.clear();
+            }
+            catalogs.put(key, catalog);
+        }
         return catalog;
     }
 
@@ -1359,10 +1437,11 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
     }
 
     private String initials(String name) {
-        if (name == null || name.isEmpty()) return "U";
-        String[] parts = name.trim().split("\\s+");
+        String trimmed = name == null ? "" : name.trim();
+        if (trimmed.isEmpty()) return "U";
+        String[] parts = trimmed.split("\\s+");
         String result = parts[0].substring(0, 1);
-        if (parts.length > 1) result += parts[1].substring(0, 1);
+        if (parts.length > 1 && !parts[1].isEmpty()) result += parts[1].substring(0, 1);
         return result.toUpperCase();
     }
 

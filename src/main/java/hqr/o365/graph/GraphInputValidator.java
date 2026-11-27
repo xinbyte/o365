@@ -48,11 +48,14 @@ public final class GraphInputValidator {
     public static String validatePathSegment(String raw, String fieldName) {
         String value = raw == null ? "" : raw.trim();
         if (value.isEmpty()
+                || ".".equals(value)
+                || "..".equals(value)
                 || value.contains("..")
                 || value.contains("/")
                 || value.contains("\\")
                 || value.contains("?")
                 || value.contains("#")
+                || value.contains("%")
                 || !PATH_SEGMENT_PATTERN.matcher(value).matches()) {
             throw new GraphException(400, "INVALID_" + fieldName.toUpperCase(), "Invalid " + fieldName + " format");
         }
@@ -62,10 +65,14 @@ public final class GraphInputValidator {
     public static String validateGraphPath(String path) {
         String value = path == null ? "" : path.trim();
         if (!value.startsWith("/")
+                || value.contains("//")
                 || value.contains("..")
+                || value.contains("/./")
+                || value.endsWith("/.")
                 || value.contains("\\")
                 || value.contains("?")
                 || value.contains("#")
+                || value.contains("%")
                 || value.contains("\r")
                 || value.contains("\n")) {
             throw new GraphException(400, "INVALID_GRAPH_PATH", "Invalid Microsoft Graph path");

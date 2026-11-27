@@ -1,15 +1,6 @@
+import { Component, lazy, Suspense, type ErrorInfo, type ReactNode } from 'react'
 import { BrowserRouter, Link, Outlet, Route, Routes } from 'react-router-dom'
 import AppShell from './components/AppShell'
-import DashboardPage from './pages/DashboardPage'
-import TenantsPage from './pages/TenantsPage'
-import TenantOverviewPage from './pages/TenantOverviewPage'
-import UsersPage from './pages/UsersPage'
-import { ApplicationsPage, DomainsPage, InvitationsPage, LicensingPage } from './pages/ResourcePages'
-import ReportsPage from './pages/ReportsPage'
-import OperationsPage from './pages/OperationsPage'
-import AlertsPage from './pages/AlertsPage'
-import SettingsPage from './pages/SettingsPage'
-import InviteRedeemPage from './pages/InviteRedeemPage'
 import { ThemeProvider } from './lib/theme'
 import { TenantProvider } from './lib/tenant'
 import { ToastProvider } from './lib/toast'
@@ -17,6 +8,51 @@ import { StepUpProvider } from './lib/stepup'
 import { LanguageProvider } from './lib/i18n'
 import { AuthGate, AuthProvider } from './lib/auth'
 import { DataProvider } from './lib/data'
+
+const DashboardPage = lazy(() => import('./pages/DashboardPage'))
+const TenantsPage = lazy(() => import('./pages/TenantsPage'))
+const TenantOverviewPage = lazy(() => import('./pages/TenantOverviewPage'))
+const UsersPage = lazy(() => import('./pages/UsersPage'))
+const LicensingPage = lazy(() => import('./pages/ResourcePages').then((m) => ({ default: m.LicensingPage })))
+const DomainsPage = lazy(() => import('./pages/ResourcePages').then((m) => ({ default: m.DomainsPage })))
+const ApplicationsPage = lazy(() => import('./pages/ResourcePages').then((m) => ({ default: m.ApplicationsPage })))
+const InvitationsPage = lazy(() => import('./pages/ResourcePages').then((m) => ({ default: m.InvitationsPage })))
+const ReportsPage = lazy(() => import('./pages/ReportsPage'))
+const OperationsPage = lazy(() => import('./pages/OperationsPage'))
+const AlertsPage = lazy(() => import('./pages/AlertsPage'))
+const SettingsPage = lazy(() => import('./pages/SettingsPage'))
+const InviteRedeemPage = lazy(() => import('./pages/InviteRedeemPage'))
+
+class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean; message: string }> {
+  state = { hasError: false, message: '' }
+
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error.message || 'Unexpected rendering error' }
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('UI ErrorBoundary caught error:', error, info)
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="empty-state">
+          <h3>Something went wrong</h3>
+          <p>{this.state.message}</p>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => this.setState({ hasError: false, message: '' })}>
+            Try again
+          </button>
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
+
+function RouteFallback() {
+  return <div className="empty-state"><p>Loading…</p></div>
+}
 
 function NotFoundPage() {
   return (
@@ -36,7 +72,9 @@ function ProtectedLayout() {
           <TenantProvider>
             <ToastProvider>
               <StepUpProvider>
-                <Outlet />
+                <ErrorBoundary>
+                  <Outlet />
+                </ErrorBoundary>
               </StepUpProvider>
             </ToastProvider>
           </TenantProvider>
@@ -51,28 +89,32 @@ export default function App() {
   return (
     <LanguageProvider>
       <ThemeProvider>
-        <BrowserRouter basename={basename}>
-          <Routes>
-            <Route path="refer" element={<InviteRedeemPage />} />
-            <Route element={<ProtectedLayout />}>
-              <Route element={<AppShell />}>
-                <Route index element={<DashboardPage />} />
-                <Route path="tenants" element={<TenantsPage />} />
-                <Route path="tenants/:tenantId" element={<TenantOverviewPage />} />
-                <Route path="t/:tenantId/users" element={<UsersPage />} />
-                <Route path="t/:tenantId/licenses" element={<LicensingPage />} />
-                <Route path="t/:tenantId/domains" element={<DomainsPage />} />
-                <Route path="t/:tenantId/apps" element={<ApplicationsPage />} />
-                <Route path="t/:tenantId/invitations" element={<InvitationsPage />} />
-                <Route path="reports" element={<ReportsPage />} />
-                <Route path="alerts" element={<AlertsPage />} />
-                <Route path="operations" element={<OperationsPage />} />
-                <Route path="settings" element={<SettingsPage />} />
-                <Route path="*" element={<NotFoundPage />} />
-              </Route>
-            </Route>
-          </Routes>
-        </BrowserRouter>
+        <ErrorBoundary>
+          <BrowserRouter basename={basename}>
+            <Suspense fallback={<RouteFallback />}>
+              <Routes>
+                <Route path="refer" element={<InviteRedeemPage />} />
+                <Route element={<ProtectedLayout />}>
+                  <Route element={<AppShell />}>
+                    <Route index element={<DashboardPage />} />
+                    <Route path="tenants" element={<TenantsPage />} />
+                    <Route path="tenants/:tenantId" element={<TenantOverviewPage />} />
+                    <Route path="t/:tenantId/users" element={<UsersPage />} />
+                    <Route path="t/:tenantId/licenses" element={<LicensingPage />} />
+                    <Route path="t/:tenantId/domains" element={<DomainsPage />} />
+                    <Route path="t/:tenantId/apps" element={<ApplicationsPage />} />
+                    <Route path="t/:tenantId/invitations" element={<InvitationsPage />} />
+                    <Route path="reports" element={<ReportsPage />} />
+                    <Route path="alerts" element={<AlertsPage />} />
+                    <Route path="operations" element={<OperationsPage />} />
+                    <Route path="settings" element={<SettingsPage />} />
+                    <Route path="*" element={<NotFoundPage />} />
+                  </Route>
+                </Route>
+              </Routes>
+            </Suspense>
+          </BrowserRouter>
+        </ErrorBoundary>
       </ThemeProvider>
     </LanguageProvider>
   )

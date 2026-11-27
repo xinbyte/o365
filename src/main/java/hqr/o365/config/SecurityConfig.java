@@ -1,6 +1,7 @@
 package hqr.o365.config;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -12,6 +13,7 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.header.writers.StaticHeadersWriter;
 
 @Configuration
@@ -24,11 +26,12 @@ public class SecurityConfig {
     @Autowired
     private ApiAccessDeniedHandler apiAccessDeniedHandler;
 
+    @Autowired
+    private StepUpFilter stepUpFilter;
+
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
-                // Origin/Referer validation in SameOriginFilter covers unsafe
-                // API requests; CSRF tokens are not used by the JSON client.
                 .csrf(AbstractHttpConfigurer::disable)
                 .headers(headers -> headers
                         .frameOptions(frame -> frame.sameOrigin())
@@ -42,13 +45,11 @@ public class SecurityConfig {
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
-                        // Bundled React UI and public bootstrap/redeem endpoints.
                         .requestMatchers("/", "/app", "/app/**", "/favicon.ico", "/robots.txt", "/error", "/callback").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/setup").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/setup", "/api/v1/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/invitations/register/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/invitations/register").permitAll()
-                        // Platform administration.
                         .requestMatchers("/api/v1/platform/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/settings").authenticated()
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/settings").hasRole("ADMIN")
@@ -62,18 +63,22 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/tenants/*/applications", "/api/v1/tenants/*/applications/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/tenants/*").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/tenants/*/domains/*").hasRole("ADMIN")
-                        // Authenticated session endpoints.
                         .requestMatchers("/api/v1/auth/**").authenticated()
-                        // Reads are available to all authenticated roles.
                         .requestMatchers(HttpMethod.GET, "/api/v1/**").authenticated()
-                        // Existing writes remain ADMIN/OPERATOR.
                         .requestMatchers("/api/v1/**").hasAnyRole("ADMIN", "OPERATOR")
-                        // No legacy pages or unknown routes.
                         .anyRequest().denyAll())
                 .exceptionHandling(exception -> exception
                         .authenticationEntryPoint(apiAuthenticationEntryPoint)
-                        .accessDeniedHandler(apiAccessDeniedHandler));
+                        .accessDeniedHandler(apiAccessDeniedHandler))
+                .addFilterAfter(stepUpFilter, AuthorizationFilter.class);
         return http.build();
+    }
+
+    @Bean
+    public FilterRegistrationBean<StepUpFilter> stepUpFilterRegistration(StepUpFilter filter) {
+        FilterRegistrationBean<StepUpFilter> registration = new FilterRegistrationBean<StepUpFilter>(filter);
+        registration.setEnabled(false);
+        return registration;
     }
 
     @Bean

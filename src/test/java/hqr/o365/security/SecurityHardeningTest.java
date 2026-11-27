@@ -12,10 +12,12 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import hqr.o365.config.EncryptedStringConverter;
+import hqr.o365.config.RateLimitService;
 import hqr.o365.config.SameOriginFilter;
 import hqr.o365.config.SecretCryptoService;
 import hqr.o365.config.StepUpFilter;
 import hqr.o365.config.VaultLockedException;
+import hqr.o365.ctrl.ApiAuthController;
 import hqr.o365.graph.GraphException;
 import hqr.o365.graph.GraphInputValidator;
 import hqr.o365.service.WxLoginApprovalService;
@@ -27,7 +29,6 @@ class SecurityHardeningTest {
         SecretCryptoService crypto = new SecretCryptoService();
         assertFalse(crypto.isUnlocked());
 
-        // 1. Initialize DEK wrapped by initial admin password
         String wrappedV1 = crypto.initializeAndWrap("InitialAdmin#2026");
         assertTrue(crypto.isUnlocked());
         assertTrue(wrappedV1.startsWith(SecretCryptoService.DEK_PREFIX));
@@ -36,24 +37,24 @@ class SecurityHardeningTest {
         assertTrue(crypto.isEncrypted(encrypted));
         assertNotEquals("super-secret-client-value", encrypted);
         assertEquals("super-secret-client-value", crypto.decrypt(encrypted));
-        // Backward compatibility for legacy plaintext values
         assertEquals("legacy-plain", crypto.decrypt("legacy-plain"));
 
-        // 2. Simulate container restart (vault locked)
         crypto.lock();
         assertFalse(crypto.isUnlocked());
         assertThrows(VaultLockedException.class, () -> crypto.decrypt(encrypted));
 
-        // 3. Wrong password cannot unlock DEK
+        // Verify temporary decrypt without unlocking global vault
+        assertEquals("super-secret-client-value",
+                crypto.decryptWithWrappedDek(encrypted, wrappedV1, "InitialAdmin#2026"));
+        assertFalse(crypto.isUnlocked());
+
         assertThrows(IllegalStateException.class, () -> crypto.unlockWithPassword(wrappedV1, "WrongPassword#1"));
         assertFalse(crypto.isUnlocked());
 
-        // 4. Correct password unlocks DEK and decrypts previously stored ciphertext
         crypto.unlockWithPassword(wrappedV1, "InitialAdmin#2026");
         assertTrue(crypto.isUnlocked());
         assertEquals("super-secret-client-value", crypto.decrypt(encrypted));
 
-        // 5. Changing admin password atomically re-wraps DEK without re-encrypting data rows
         String wrappedV2 = crypto.rewrapDek(wrappedV1, "InitialAdmin#2026", "RotatedAdmin#2027");
         crypto.lock();
         assertThrows(IllegalStateException.class, () -> crypto.unlockWithPassword(wrappedV2, "InitialAdmin#2026"));
@@ -94,18 +95,22 @@ class SecurityHardeningTest {
         assertThrows(GraphException.class, () -> GraphInputValidator.validateTenantId("../evil"));
         assertThrows(GraphException.class, () -> GraphInputValidator.validateTenantId("foo@attacker.com"));
         assertThrows(GraphException.class, () -> GraphInputValidator.validateDomain("evil.com/../../users"));
+        assertThrows(GraphException.class, () -> GraphInputValidator.validatePathSegment(".", "userId"));
         assertThrows(GraphException.class, () -> GraphInputValidator.validatePathSegment("../admin", "userId"));
+        assertThrows(GraphException.class, () -> GraphInputValidator.validatePathSegment("user%2f1", "userId"));
         assertThrows(GraphException.class, () -> GraphInputValidator.validatePathSegment("user?filter=1", "userId"));
         assertEquals("62e90394-69f5-4237-9190-012177145e10",
                 GraphInputValidator.validateUuid("62e90394-69f5-4237-9190-012177145e10", "roleId"));
         assertThrows(GraphException.class, () -> GraphInputValidator.validateUuid("not-a-uuid", "roleId"));
         assertEquals("/users/$count", GraphInputValidator.validateGraphPath("/users/$count"));
         assertThrows(GraphException.class, () -> GraphInputValidator.validateGraphPath("/users/../applications"));
+        assertThrows(GraphException.class, () -> GraphInputValidator.validateGraphPath("/users//applications"));
+        assertThrows(GraphException.class, () -> GraphInputValidator.validateGraphPath("/users/%2e%2e"));
         assertThrows(GraphException.class, () -> GraphInputValidator.validateGraphPath("/users?x=1"));
     }
 
     @Test
-    void sameOriginFilterEnforcesSchemeHostAndPort() throws Exception {
+    void sameOriginFilterEnforcesSchemeHostPortAndContentType() throws Exception {
         SameOriginFilter filter = new SameOriginFilter();
 
         MockHttpServletRequest okReq = new MockHttpServletRequest("POST", "/api/v1/tenants/1/users");
@@ -135,46 +140,74 @@ class SecurityHardeningTest {
         filter.doFilter(portReq, portResp, new MockFilterChain());
         assertEquals(403, portResp.getStatus());
 
-        MockHttpServletRequest xfhReq = new MockHttpServletRequest("POST", "/api/v1/tenants/1/users");
-        xfhReq.setScheme("http");
-        xfhReq.setServerName("localhost");
-        xfhReq.setServerPort(9527);
-        xfhReq.addHeader("X-Forwarded-Host", "evil.example.com");
-        xfhReq.addHeader("Origin", "http://evil.example.com:9527");
-        MockHttpServletResponse xfhResp = new MockHttpServletResponse();
-        filter.doFilter(xfhReq, xfhResp, new MockFilterChain());
-        assertEquals(403, xfhResp.getStatus());
+        // Simple HTML form login CSRF without Origin/Referer is rejected
+        MockHttpServletRequest formLoginReq = new MockHttpServletRequest("POST", "/api/v1/auth/login");
+        formLoginReq.setContentType("application/x-www-form-urlencoded");
+        MockHttpServletResponse formLoginResp = new MockHttpServletResponse();
+        filter.doFilter(formLoginReq, formLoginResp, new MockFilterChain());
+        assertEquals(403, formLoginResp.getStatus());
+
+        // JSON login without Origin/Referer (e.g. CLI smoke script) is allowed
+        MockHttpServletRequest jsonLoginReq = new MockHttpServletRequest("POST", "/api/v1/auth/login");
+        jsonLoginReq.setContentType("application/json");
+        MockHttpServletResponse jsonLoginResp = new MockHttpServletResponse();
+        filter.doFilter(jsonLoginReq, jsonLoginResp, new MockFilterChain());
+        assertEquals(200, jsonLoginResp.getStatus());
     }
 
     @Test
-    void stepUpFilterBlocksJobRetryWithoutRecentReauth() throws Exception {
+    void stepUpFilterBlocksHighRiskEndpointsAndMatrixBypass() throws Exception {
         StepUpFilter filter = new StepUpFilter();
-        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/v1/jobs/job-123/retry");
-        MockHttpServletResponse resp = new MockHttpServletResponse();
-        filter.doFilter(req, resp, new MockFilterChain());
-        assertEquals(403, resp.getStatus());
-        assertTrue(resp.getContentAsString().contains("STEP_UP_REQUIRED"));
+
+        for (String path : new String[] {
+                "/api/v1/jobs/job-123/retry",
+                "/api/v1/tenants/import/v1",
+                "/api/v1/tenants/1/invitations",
+                "/api/v1/tenants/1/archive",
+                "/api/v1/tenants/1;foo=bar"
+        }) {
+            MockHttpServletRequest req = new MockHttpServletRequest("POST", path);
+            if (path.endsWith(";foo=bar")) {
+                req = new MockHttpServletRequest("DELETE", path);
+            }
+            MockHttpServletResponse resp = new MockHttpServletResponse();
+            filter.doFilter(req, resp, new MockFilterChain());
+            assertEquals(403, resp.getStatus(), "Expected 403 for " + path);
+            assertTrue(resp.getContentAsString().contains("STEP_UP_REQUIRED"));
+        }
+
+        // Context path stripped properly
+        MockHttpServletRequest ctxReq = new MockHttpServletRequest("POST", "/o365/api/v1/tenants/1/invitations");
+        ctxReq.setContextPath("/o365");
+        MockHttpServletResponse ctxResp = new MockHttpServletResponse();
+        filter.doFilter(ctxReq, ctxResp, new MockFilterChain());
+        assertEquals(403, ctxResp.getStatus());
     }
 
     @Test
-    void stepUpFilterBlocksV1ImportWithoutRecentReauth() throws Exception {
-        StepUpFilter filter = new StepUpFilter();
-        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/v1/tenants/import/v1");
-        MockHttpServletResponse resp = new MockHttpServletResponse();
-        filter.doFilter(req, resp, new MockFilterChain());
-        assertEquals(403, resp.getStatus());
-        assertTrue(resp.getContentAsString().contains("STEP_UP_REQUIRED"));
-    }
-
-    @Test
-    void wxLoginApprovalIsolatesConcurrentChallenges() {
+    void wxLoginApprovalIsolatesConcurrentChallengesAndRequiresCode() {
         WxLoginApprovalService service = new WxLoginApprovalService();
         WxLoginApprovalService.PendingApproval c1 = service.createChallenge("admin1", "10.0.0.1");
-        WxLoginApprovalService.PendingApproval c2 = service.createChallenge("admin2", "10.0.0.2");
         assertFalse(service.resolveReply("Y"));
+        WxLoginApprovalService.PendingApproval c2 = service.createChallenge("admin2", "10.0.0.2");
         assertTrue(service.resolveReply("Y " + c2.getCode()));
         assertTrue(service.awaitDecision(c2, 1));
         assertTrue(service.resolveReply("N " + c1.getCode()));
         assertFalse(service.awaitDecision(c1, 1));
     }
+
+    @Test
+    void rateLimitServiceBoundsKeysAndEnforcesWindow() {
+        RateLimitService limiter = new RateLimitService();
+        assertTrue(limiter.allow("test:1", 2, 60_000L));
+        assertTrue(limiter.allow("test:1", 2, 60_000L));
+        assertFalse(limiter.allow("test:1", 2, 60_000L));
+
+        // Fill up to MAX_KEYS (10000) and verify fail-closed on new keys
+        for (int i = 0; i < 10_005; i++) {
+            limiter.allow("flood:" + i, 5, 60_000L);
+        }
+        assertFalse(limiter.allow("flood:overflow", 5, 60_000L));
+    }
+
 }

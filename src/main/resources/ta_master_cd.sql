@@ -62,7 +62,6 @@ insert into ta_master_cd(key_ty,cd,decode,start_dt,end_dt,create_dt,last_update_
 insert into ta_master_cd(key_ty,cd,decode,start_dt,end_dt,create_dt,last_update_id,last_update_dt) values ('160d609e-ab08-4fce-bc1c-ea13321942ac','STANDARDWOFFPACK_STUDENT_DEVICE','A1 学生 设备',current_timestamp,null,current_timestamp,'o365',current_timestamp);
 
 --update mask info
-update ta_office_info set mask_app_id='*****',mask_secret_id='*****';
 
 --update wx info
 insert into ta_master_cd(key_ty,cd,decode,start_dt,end_dt,create_dt,last_update_id,last_update_dt) values ('WX_CALLBACK_IND','N','Y to enable the login verify on wx',current_timestamp,null,current_timestamp,'o365',current_timestamp);
@@ -75,6 +74,6 @@ insert into ta_master_cd(key_ty,cd,decode,start_dt,end_dt,create_dt,last_update_
 
 --CF info
 insert into ta_master_cd(key_ty,cd,decode,start_dt,end_dt,create_dt,last_update_id,last_update_dt) values ('CF_AUTH_EMAIL','','注册在CF的邮件',current_timestamp,null,current_timestamp,'o365',current_timestamp);
-insert into ta_master_cd(key_ty,cd,decode,start_dt,end_dt,create_dt,last_update_id,last_update_dt) values ('CF_AUTH_KEY','','CF账号个人资料中的api-token',current_timestamp,null,current_timestamp,'o365',current_timestamp);
+insert into ta_master_cd(key_ty,cd,decode,start_dt,end_dt,create_dt,last_update_id,last_update_dt) values ('CF_AUTH_KEY','','Cloudflare 账户 Global API Key（配合 CF_AUTH_EMAIL 只读查询 Zone 状态）',current_timestamp,null,current_timestamp,'o365',current_timestamp);
 
 commit;

@@ -11,7 +11,8 @@ package com.qq.weixin.mp.aes;
 import java.nio.charset.Charset;
 import java.util.Arrays;
 import java.util.Base64;
-import java.util.Random;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
 
 import javax.crypto.Cipher;
 import javax.crypto.spec.IvParameterSpec;
@@ -79,7 +80,7 @@ public class WXBizMsgCrypt {
 	// 随机生成16位字符串
 	String getRandomStr() {
 		String base = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-		Random random = new Random();
+		SecureRandom random = new SecureRandom();
 		StringBuffer sb = new StringBuffer();
 		for (int i = 0; i < 16; i++) {
 			int number = random.nextInt(base.length());
@@ -128,7 +129,7 @@ public class WXBizMsgCrypt {
 			// 使用BASE64对加密后的字符串进行编码
 			return Base64.getEncoder().encodeToString(encrypted);
 		} catch (Exception e) {
-			e.printStackTrace();
+			// suppressed stack trace
 			throw new AesException(AesException.EncryptAESError);
 		}
 	}
@@ -155,7 +156,7 @@ public class WXBizMsgCrypt {
 			// 解密
 			original = cipher.doFinal(encrypted);
 		} catch (Exception e) {
-			e.printStackTrace();
+			// suppressed stack trace
 			throw new AesException(AesException.DecryptAESError);
 		}
 
@@ -173,7 +174,7 @@ public class WXBizMsgCrypt {
 			from_receiveid = new String(Arrays.copyOfRange(bytes, 20 + xmlLength, bytes.length),
 					CHARSET);
 		} catch (Exception e) {
-			e.printStackTrace();
+			// suppressed stack trace
 			throw new AesException(AesException.IllegalBuffer);
 		}
 
@@ -205,7 +206,7 @@ public class WXBizMsgCrypt {
 		String encrypt = encrypt(getRandomStr(), replyMsg);
 
 		// 生成安全签名
-		if (timeStamp == "") {
+		if (timeStamp == null || timeStamp.isEmpty()) {
 			timeStamp = Long.toString(System.currentTimeMillis());
 		}
 
@@ -246,7 +247,7 @@ public class WXBizMsgCrypt {
 		// 和URL中的签名比较是否相等
 		// System.out.println("第三方收到URL中的签名：" + msg_sign);
 		// System.out.println("第三方校验签名：" + signature);
-		if (!signature.equals(msgSignature)) {
+		if ((msgSignature == null || !MessageDigest.isEqual(signature.getBytes(CHARSET), msgSignature.getBytes(CHARSET)))) {
 			throw new AesException(AesException.ValidateSignatureError);
 		}
 
@@ -269,7 +270,7 @@ public class WXBizMsgCrypt {
 			throws AesException {
 		String signature = SHA1.getSHA1(token, timeStamp, nonce, echoStr);
 
-		if (!signature.equals(msgSignature)) {
+		if ((msgSignature == null || !MessageDigest.isEqual(signature.getBytes(CHARSET), msgSignature.getBytes(CHARSET)))) {
 			throw new AesException(AesException.ValidateSignatureError);
 		}
 

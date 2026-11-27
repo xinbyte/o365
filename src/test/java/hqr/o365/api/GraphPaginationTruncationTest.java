@@ -1,0 +1,109 @@
+package hqr.o365.api;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.when;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
+import hqr.o365.config.SecretCryptoService;
+import hqr.o365.dao.TaMasterCdRepo;
+import hqr.o365.dao.TaOfficeInfoRepo;
+import hqr.o365.domain.TaOfficeInfo;
+import hqr.o365.graph.GraphClient;
+import hqr.o365.graph.GraphTokenService;
+
+class GraphPaginationTruncationTest {
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+
+    @Test
+    void graphClientMarksTruncatedWhenNextLinkRemainsAfterMaxPages() throws Exception {
+        GraphClient client = spy(new GraphClient(mock(GraphTokenService.class)));
+        ReflectionTestUtils.setField(client, "graphBaseUrl", "https://graph.microsoft.com/v1.0");
+        TaOfficeInfo tenant = new TaOfficeInfo();
+        tenant.setTenantId("t-1");
+
+        JsonNode page1 = MAPPER.readTree("{\"value\":[{\"id\":\"1\"}],\"@odata.nextLink\":\"https://graph.microsoft.com/v1.0/domains?$skiptoken=p2\"}");
+        JsonNode page2 = MAPPER.readTree("{\"value\":[{\"id\":\"2\"}],\"@odata.nextLink\":\"https://graph.microsoft.com/v1.0/domains?$skiptoken=p3\"}");
+        JsonNode page3 = MAPPER.readTree("{\"value\":[{\"id\":\"3\"}]}");
+
+        doReturn(page1).when(client).getUrl(eq(tenant), eq("https://graph.microsoft.com/v1.0/domains"), eq(false));
+        doReturn(page2).when(client).getUrl(eq(tenant), eq("https://graph.microsoft.com/v1.0/domains?$skiptoken=p2"), eq(false));
+        doReturn(page3).when(client).getUrl(eq(tenant), eq("https://graph.microsoft.com/v1.0/domains?$skiptoken=p3"), eq(false));
+
+        GraphClient.PageResult truncated = client.getAllPagesResult(tenant, "/domains", null, false, 2);
+        assertEquals(2, truncated.getItems().size());
+        assertTrue(truncated.isTruncated());
+
+        GraphClient.PageResult complete = client.getAllPagesResult(tenant, "/domains", null, false, 3);
+        assertEquals(3, complete.getItems().size());
+        assertFalse(complete.isTruncated());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void domainsAndLicensesExposeTruncatedMetaFlag() throws Exception {
+        GraphTenantDirectoryService svc = new GraphTenantDirectoryService();
+        TaOfficeInfoRepo tenantRepo = mock(TaOfficeInfoRepo.class);
+        TaMasterCdRepo masterRepo = mock(TaMasterCdRepo.class);
+        GraphClient graph = mock(GraphClient.class);
+
+        TaOfficeInfo tenant = new TaOfficeInfo();
+        tenant.setSeqNo(1);
+        tenant.setTenantId("t-1");
+        tenant.setRemarks("demo");
+
+        when(tenantRepo.findById(1)).thenReturn(Optional.of(tenant));
+        when(masterRepo.findById(anyString())).thenReturn(Optional.empty());
+
+        JsonNode dom = MAPPER.readTree("{\"id\":\"example.com\",\"isVerified\":true,\"isDefault\":true}");
+        when(graph.getAllPagesResult(eq(tenant), eq("/domains"), anyMap(), anyBoolean(), anyInt()))
+                .thenReturn(new GraphClient.PageResult(Collections.singletonList(dom), true));
+        when(graph.get(eq(tenant), anyString(), any(), anyBoolean()))
+                .thenReturn(MAPPER.readTree("{\"value\":[]}"));
+
+        JsonNode sku = MAPPER.readTree("{\"skuId\":\"sku-1\",\"skuPartNumber\":\"ENTERPRISEPACK\",\"capabilityStatus\":\"Enabled\",\"consumedUnits\":1,\"prepaidUnits\":{\"enabled\":5}}");
+        when(graph.getAllPagesResult(eq(tenant), eq("/subscribedSkus"), anyMap(), anyBoolean(), anyInt()))
+                .thenReturn(new GraphClient.PageResult(Collections.singletonList(sku), true));
+
+        ReflectionTestUtils.setField(svc, "tenantRepo", tenantRepo);
+        ReflectionTestUtils.setField(svc, "masterRepo", masterRepo);
+        ReflectionTestUtils.setField(svc, "graph", graph);
+        SecretCryptoService crypto = mock(SecretCryptoService.class);
+        when(crypto.decrypt(any())).thenReturn("");
+        ReflectionTestUtils.setField(svc, "crypto", crypto);
+
+        try {
+            Map<String, Object> domainsRes = svc.domains(1);
+            Map<String, Object> domainsMeta = (Map<String, Object>) domainsRes.get("meta");
+            assertEquals(Boolean.TRUE, domainsMeta.get("truncated"));
+
+            Map<String, Object> licRes = svc.licenses(1);
+            Map<String, Object> licMeta = (Map<String, Object>) licRes.get("meta");
+            assertEquals(Boolean.TRUE, licMeta.get("truncated"));
+        } finally {
+            svc.shutdown();
+        }
+    }
+}

@@ -2,8 +2,10 @@ package hqr.o365.service;
 
 import java.io.StringReader;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import jakarta.servlet.http.HttpServletRequest;
 import javax.xml.parsers.DocumentBuilder;
@@ -25,6 +27,11 @@ import hqr.o365.domain.TaMasterCd;
 
 @Service
 public class CallBackService {
+
+	private static final long REPLAY_WINDOW_SECONDS = 300L;
+	private static final int MAX_REPLAY_KEYS = 4096;
+
+	private final Map<String, Long> seenNonces = new ConcurrentHashMap<String, Long>();
 
 	@Autowired
 	private TaMasterCdRepo tmc;
@@ -60,6 +67,9 @@ public class CallBackService {
 			String sVerifyTimeStamp = request.getParameter("timestamp");
 			String sVerifyNonce = request.getParameter("nonce");
 			String sVerifyEchoStr = request.getParameter("echostr");
+			if (!isFreshTimestamp(sVerifyTimeStamp)) {
+				return "";
+			}
 			try {
 				WXBizMsgCrypt wxcpt = new WXBizMsgCrypt(sToken, sEncodingAESKey, sCorpID);
 				result = wxcpt.VerifyURL(sVerifyMsgSig, sVerifyTimeStamp, sVerifyNonce, sVerifyEchoStr);
@@ -70,6 +80,9 @@ public class CallBackService {
 			String sReqMsgSig = request.getParameter("msg_signature");
 			String sReqTimeStamp = request.getParameter("timestamp");
 			String sReqNonce = request.getParameter("nonce");
+			if (!isFreshAndUnique(sReqTimeStamp, sReqNonce)) {
+				return "ok";
+			}
 			try {
 				WXBizMsgCrypt wxcpt = new WXBizMsgCrypt(sToken, sEncodingAESKey, sCorpID);
 				String sMsg = wxcpt.DecryptMsg(sReqMsgSig, sReqTimeStamp, sReqNonce, body);
@@ -98,13 +111,40 @@ public class CallBackService {
 		return result;
 	}
 
+	private boolean isFreshTimestamp(String timestamp) {
+		if (timestamp == null || timestamp.trim().isEmpty()) {
+			return false;
+		}
+		try {
+			long ts = Long.parseLong(timestamp.trim());
+			long nowSec = System.currentTimeMillis() / 1000L;
+			return Math.abs(nowSec - ts) <= REPLAY_WINDOW_SECONDS;
+		} catch (NumberFormatException ex) {
+			return false;
+		}
+	}
+
+	private boolean isFreshAndUnique(String timestamp, String nonce) {
+		if (!isFreshTimestamp(timestamp) || nonce == null || nonce.trim().isEmpty()) {
+			return false;
+		}
+		long now = System.currentTimeMillis();
+		if (seenNonces.size() >= MAX_REPLAY_KEYS) {
+			seenNonces.entrySet().removeIf(entry -> entry.getValue() <= now);
+			if (seenNonces.size() >= MAX_REPLAY_KEYS) {
+				return false;
+			}
+		}
+		String key = timestamp.trim() + ":" + nonce.trim();
+		return seenNonces.putIfAbsent(key, now + REPLAY_WINDOW_SECONDS * 1000L) == null;
+	}
+
 	private boolean isAuthorizedApprover(String sender) {
 		if (sender == null || sender.trim().isEmpty()) {
 			return false;
 		}
 		Optional<TaMasterCd> opt = tmc.findById("WX_APPROVER_IDS");
 		if (!opt.isPresent() || opt.get().getCd() == null || opt.get().getCd().trim().isEmpty()) {
-			// Require explicit approver allowlist when configured; if unset, deny by default unless explicitly configured.
 			return false;
 		}
 		Set<String> allowed = new HashSet<String>();

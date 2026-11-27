@@ -17,6 +17,9 @@ import java.util.HashSet;
 import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -104,10 +107,11 @@ public class ApiController {
 
     @GetMapping("/tenants")
     public Map<String, Object> tenants(@RequestParam(defaultValue = "false") boolean includeArchived) {
+        Map<String, TaTenantMetric> metrics = metricMap();
         List<Map<String, Object>> rows = new ArrayList<Map<String, Object>>();
         for (TaOfficeInfo tenant : tenantRepo.findAll()) {
             if (!includeArchived && Boolean.TRUE.equals(tenant.getArchived())) continue;
-            rows.add(tenantDto(tenant));
+            rows.add(tenantDto(tenant, metrics.get(tenant.getTenantId())));
         }
         rows.sort(Comparator.comparingInt(row -> Integer.parseInt(String.valueOf(row.get("id")))));
         Map<String, Object> meta = new LinkedHashMap<String, Object>();
@@ -207,9 +211,9 @@ public class ApiController {
         if (!rateLimitService.allow("reveal-secret:" + current.getName(), 5, 5 * 60 * 1000L)) {
             return ResponseEntity.status(429).body(error("RATE_LIMITED", "Too many secret reveal attempts. Try again later."));
         }
-        try {
-            authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(current.getName(), password));
-        } catch (AuthenticationException ex) {
+        TaUser dbUser = userRepo.findByUserId(current.getName());
+        if (dbUser == null || !Boolean.TRUE.equals(dbUser.getEnabled()) || dbUser.getPasswd() == null
+                || !passwordEncoder.matches(password, dbUser.getPasswd())) {
             audit.failure(String.valueOf(seqNo), "tenant.secret.reveal", tenant.getRemarks(), "Re-authentication failed");
             return ResponseEntity.status(401).body(error("REAUTH_FAILED", "Current administrator password is incorrect"));
         }
@@ -354,7 +358,7 @@ public class ApiController {
     public Map<String, Object> updateUser(@PathVariable int seqNo, @PathVariable String userId,
                                           @RequestBody Map<String, Object> body) {
         if (body.containsKey("role") && !currentUserIsAdmin()) {
-            throw new GraphException(400, "INVALID_ROLE_WRITE", "Only administrators can change directory roles");
+            throw new GraphException(403, "ROLE_FORBIDDEN", "Only administrators can change directory roles");
         }
         Map<String, Object> result = directory.updateUser(seqNo, userId, body);
         String detail;
@@ -612,19 +616,19 @@ public class ApiController {
     }
 
     @PostMapping("/tenants/{seqNo}/invitations/{id}/revoke")
-    public Map<String, Object> revokeInvitation(@PathVariable int seqNo, @PathVariable String id) {
+    public ResponseEntity<Map<String, Object>> revokeInvitation(@PathVariable int seqNo, @PathVariable String id) {
         return deleteInvitation(seqNo, id);
     }
 
     @DeleteMapping("/tenants/{seqNo}/invitations/{id}")
-    public Map<String, Object> deleteInvitation(@PathVariable int seqNo, @PathVariable String id) {
+    public ResponseEntity<Map<String, Object>> deleteInvitation(@PathVariable int seqNo, @PathVariable String id) {
         Optional<TaInviteInfo> opt = inviteRepo.findById(id);
         if (!opt.isPresent() || opt.get().getSeqNo() != seqNo) {
-            return error("INVITATION_NOT_FOUND", "Invitation not found");
+            return ResponseEntity.status(404).body(error("INVITATION_NOT_FOUND", "Invitation not found"));
         }
         inviteRepo.delete(opt.get());
         audit.success(String.valueOf(seqNo), "invitation.revoke", id, "Invitation revoked");
-        return Collections.singletonMap("data", Collections.singletonMap("deleted", true));
+        return ResponseEntity.ok(Collections.singletonMap("data", Collections.singletonMap("deleted", true)));
     }
 
     private Map<String, Object> inviteDto(TaInviteInfo invite) {
@@ -764,8 +768,13 @@ public class ApiController {
             throw new GraphException(400, "CANNOT_DISABLE_SELF", "You cannot disable your own platform account");
         }
         if ("ADMIN".equals(previousRole) && previousEnabled
-                && (!"ADMIN".equals(role) || !enabled) && activeAdminCount() <= 1) {
-            throw new GraphException(400, "LAST_ADMIN", "At least one active platform administrator is required");
+                && (!"ADMIN".equals(role) || !enabled)) {
+            if (activeAdminCount() <= 1) {
+                throw new GraphException(400, "LAST_ADMIN", "At least one active platform administrator is required");
+            }
+            if (user.getWrappedDek() != null && !user.getWrappedDek().isEmpty() && activeWrappedAdminCount() <= 1) {
+                throw new GraphException(400, "LAST_ADMIN", "At least one active administrator with an encryption key is required");
+            }
         }
         String newPassword = body.containsKey("password") ? string(body.get("password")) : "";
         if (!newPassword.isEmpty()) {
@@ -803,8 +812,13 @@ public class ApiController {
         if (user.getUserId().equals(currentUsername())) {
             throw new GraphException(400, "CANNOT_DELETE_SELF", "You cannot delete your own platform account");
         }
-        if ("ADMIN".equals(platformUserRole(user)) && platformEnabled(user) && activeAdminCount() <= 1) {
-            throw new GraphException(400, "LAST_ADMIN", "At least one active platform administrator is required");
+        if ("ADMIN".equals(platformUserRole(user)) && platformEnabled(user)) {
+            if (activeAdminCount() <= 1) {
+                throw new GraphException(400, "LAST_ADMIN", "At least one active platform administrator is required");
+            }
+            if (user.getWrappedDek() != null && !user.getWrappedDek().isEmpty() && activeWrappedAdminCount() <= 1) {
+                throw new GraphException(400, "LAST_ADMIN", "At least one active administrator with an encryption key is required");
+            }
         }
         userRepo.delete(user);
         audit.success(null, "platform.user.delete", user.getUserId(), "Platform user deleted");
@@ -835,6 +849,17 @@ public class ApiController {
             throw new GraphException(400, "INVALID_PLATFORM_ROLE", "Role must be ADMIN, OPERATOR, or VIEWER");
         }
         return value;
+    }
+
+    private int activeWrappedAdminCount() {
+        int count = 0;
+        for (TaUser user : userRepo.findAll()) {
+            if ("ADMIN".equals(platformUserRole(user)) && platformEnabled(user)
+                    && user.getWrappedDek() != null && !user.getWrappedDek().isEmpty()) {
+                count++;
+            }
+        }
+        return count;
     }
 
     private long activeAdminCount() {
@@ -1015,12 +1040,14 @@ public class ApiController {
     }
 
     private List<Map<String, Object>> notificationRows() {
+        Map<String, String> tenantNames = tenantNameMap();
+        Map<String, TaTenantMetric> metrics = metricMap();
         Set<String> readIds = new HashSet<String>();
         for (TaNotificationRead read : notificationReadRepo.findAll()) readIds.add(read.getId());
         List<Map<String, Object>> rows = new ArrayList<Map<String, Object>>();
         for (TaOfficeInfo tenant : tenantRepo.findAll()) {
             if (Boolean.TRUE.equals(tenant.getArchived())) continue;
-            Map<String, Object> dto = tenantDto(tenant);
+            Map<String, Object> dto = tenantDto(tenant, metrics.get(tenant.getTenantId()));
             boolean metricsAvailable = !Boolean.FALSE.equals(dto.get("metricsAvailable"));
             List<String> tags = new ArrayList<String>();
             String severity = "info";
@@ -1061,7 +1088,7 @@ public class ApiController {
             row.put("title", "Operation failed: " + event.getAction());
             row.put("detail", event.getDetail());
             row.put("tenantId", event.getTenantId());
-            row.put("tenant", tenantName(event.getTenantId()));
+            row.put("tenant", tenantNames.getOrDefault(event.getTenantId() == null ? "" : event.getTenantId(), "—"));
             row.put("time", event.getCreatedAt());
             row.put("href", "/operations");
             row.put("read", readIds.contains(id));
@@ -1076,7 +1103,7 @@ public class ApiController {
             row.put("title", "Job " + job.getStatus().toLowerCase() + ": " + job.getType());
             row.put("detail", job.getResult());
             row.put("tenantId", job.getTenantId());
-            row.put("tenant", tenantName(job.getTenantId()));
+            row.put("tenant", tenantNames.getOrDefault(job.getTenantId() == null ? "" : job.getTenantId(), "—"));
             row.put("time", job.getFinishedAt() == null ? job.getCreatedAt() : job.getFinishedAt());
             row.put("href", "/operations");
             row.put("read", readIds.contains(id));
@@ -1101,30 +1128,38 @@ public class ApiController {
                                      @RequestParam(defaultValue = "20") int size) {
         int safePage = Math.max(1, page);
         int safeSize = Math.min(100, Math.max(1, size));
-        List<Map<String, Object>> filtered = new ArrayList<Map<String, Object>>();
-        for (TaAuditEvent event : auditRepo.findTop1000ByOrderByCreatedAtDesc()) {
-            if (tenantId != null && !tenantId.isEmpty() && !tenantId.equals(event.getTenantId())) continue;
-            if (actor != null && !actor.isEmpty() && !contains(event.getActor(), actor)) continue;
-            if (action != null && !action.isEmpty() && !contains(event.getAction(), action)) continue;
-            if (target != null && !target.isEmpty() && !contains(event.getTarget(), target)) continue;
-            Map<String, Object> row = new LinkedHashMap<String, Object>();
-            row.put("id", String.valueOf(event.getId()));
-            row.put("tenantId", event.getTenantId());
-            row.put("tenant", tenantName(event.getTenantId()));
-            row.put("actor", event.getActor());
-            row.put("action", event.getAction());
-            row.put("target", event.getTarget());
-            row.put("result", event.getResult());
-            row.put("detail", event.getDetail());
-            row.put("createdAt", event.getCreatedAt());
-            filtered.add(row);
+        Map<String, String> tenantNames = tenantNameMap();
+        boolean hasTextFilter = (actor != null && !actor.isEmpty())
+                || (action != null && !action.isEmpty())
+                || (target != null && !target.isEmpty());
+        List<Map<String, Object>> rows;
+        long total;
+        if (!hasTextFilter) {
+            PageRequest pageable = PageRequest.of(safePage - 1, safeSize, Sort.by(Sort.Direction.DESC, "createdAt"));
+            Page<TaAuditEvent> dbPage = (tenantId != null && !tenantId.isEmpty())
+                    ? auditRepo.findByTenantIdOrderByCreatedAtDesc(tenantId, pageable)
+                    : auditRepo.findAllByOrderByCreatedAtDesc(pageable);
+            total = dbPage.getTotalElements();
+            rows = new ArrayList<Map<String, Object>>(dbPage.getNumberOfElements());
+            for (TaAuditEvent event : dbPage.getContent()) {
+                rows.add(auditRow(event, tenantNames));
+            }
+        } else {
+            List<Map<String, Object>> filtered = new ArrayList<Map<String, Object>>();
+            for (TaAuditEvent event : auditRepo.findTop1000ByOrderByCreatedAtDesc()) {
+                if (tenantId != null && !tenantId.isEmpty() && !tenantId.equals(event.getTenantId())) continue;
+                if (actor != null && !actor.isEmpty() && !contains(event.getActor(), actor)) continue;
+                if (action != null && !action.isEmpty() && !contains(event.getAction(), action)) continue;
+                if (target != null && !target.isEmpty() && !contains(event.getTarget(), target)) continue;
+                filtered.add(auditRow(event, tenantNames));
+            }
+            total = filtered.size();
+            int from = Math.min((int) total, (safePage - 1) * safeSize);
+            int to = Math.min((int) total, from + safeSize);
+            rows = from >= total
+                    ? new ArrayList<Map<String, Object>>()
+                    : new ArrayList<Map<String, Object>>(filtered.subList(from, to));
         }
-        int total = filtered.size();
-        int from = Math.min(total, (safePage - 1) * safeSize);
-        int to = Math.min(total, from + safeSize);
-        List<Map<String, Object>> rows = from >= total
-                ? new ArrayList<Map<String, Object>>()
-                : new ArrayList<Map<String, Object>>(filtered.subList(from, to));
         Map<String, Object> meta = new LinkedHashMap<String, Object>();
         meta.put("total", total);
         meta.put("page", safePage);
@@ -1272,8 +1307,19 @@ public class ApiController {
         return envelope(rows, meta);
     }
 
+    private Map<String, TaTenantMetric> metricMap() {
+        Map<String, TaTenantMetric> map = new LinkedHashMap<String, TaTenantMetric>();
+        for (TaTenantMetric m : metricRepo.findAll()) {
+            map.put(m.getTenantId(), m);
+        }
+        return map;
+    }
+
     private Map<String, Object> tenantDto(TaOfficeInfo tenant) {
-        TaTenantMetric m = metricRepo.findById(tenant.getTenantId()).orElse(null);
+        return tenantDto(tenant, metricRepo.findById(tenant.getTenantId()).orElse(null));
+    }
+
+    private Map<String, Object> tenantDto(TaOfficeInfo tenant, TaTenantMetric m) {
         boolean metricsAvailable = m != null;
         int admins = m == null ? 0 : m.getAdmins();
         int secretDays = m == null ? 0 : m.getSecretDays();
@@ -1374,16 +1420,17 @@ public class ApiController {
     }
 
     private String initials(String name) {
-        String[] parts = name.trim().split("\\s+");
-        String result = parts.length > 0 ? parts[0].substring(0, 1) : "T";
-        if (parts.length > 1) result += parts[1].substring(0, 1);
+        String trimmed = name == null ? "" : name.trim();
+        if (trimmed.isEmpty()) return "T";
+        String[] parts = trimmed.split("\\s+");
+        String result = parts[0].substring(0, 1);
+        if (parts.length > 1 && !parts[1].isEmpty()) result += parts[1].substring(0, 1);
         return result.toUpperCase();
     }
 
     private List<Map<String, Object>> reportsFor(String tenantId) {
         List<Map<String, Object>> rows = new ArrayList<Map<String, Object>>();
-        for (TaAppRpt report : reportRepo.findAll()) {
-            if (!tenantId.equals(report.getTenantId())) continue;
+        for (TaAppRpt report : reportRepo.findByTenantIdOrderByRptDtDesc(tenantId)) {
             Map<String, Object> row = new LinkedHashMap<String, Object>();
             row.put("seqNo", report.getSeqNo());
             row.put("rptDt", report.getRptDt());
@@ -1418,7 +1465,9 @@ public class ApiController {
         String safe = value;
         if (!safe.isEmpty()) {
             char first = safe.charAt(0);
-            if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r') {
+            String trimmed = safe.trim();
+            char tFirst = trimmed.isEmpty() ? first : trimmed.charAt(0);
+            if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t' || first == '\r' || first == '\n' || tFirst == '=' || tFirst == '+' || tFirst == '-' || tFirst == '@') {
                 safe = "'" + safe;
             }
         }
@@ -1427,6 +1476,29 @@ public class ApiController {
 
     private boolean contains(String value, String needle) {
         return value != null && needle != null && value.toLowerCase().contains(needle.toLowerCase());
+    }
+
+    private Map<String, Object> auditRow(TaAuditEvent event, Map<String, String> tenantNames) {
+        Map<String, Object> row = new LinkedHashMap<String, Object>();
+        row.put("id", String.valueOf(event.getId()));
+        row.put("tenantId", event.getTenantId());
+        row.put("tenant", tenantNames.getOrDefault(event.getTenantId() == null ? "" : event.getTenantId(), "—"));
+        row.put("actor", event.getActor());
+        row.put("action", event.getAction());
+        row.put("target", event.getTarget());
+        row.put("result", event.getResult());
+        row.put("detail", event.getDetail());
+        row.put("createdAt", event.getCreatedAt());
+        return row;
+    }
+
+    private Map<String, String> tenantNameMap() {
+        Map<String, String> map = new LinkedHashMap<String, String>();
+        for (TaOfficeInfo t : tenantRepo.findAll()) {
+            String name = t.getRemarks();
+            map.put(String.valueOf(t.getSeqNo()), name == null || name.isEmpty() ? "Tenant " + t.getSeqNo() : name);
+        }
+        return map;
     }
 
     private String tenantName(String tenantId) {

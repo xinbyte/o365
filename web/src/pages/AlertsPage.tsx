@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { isSafeInternalHref } from '../lib/safe'
 import { AlertTriangle, Bell, CheckCircle2, Search } from 'lucide-react'
 import type { NotificationItem } from '../types'
 import { useNotifications } from '../lib/data'
@@ -94,7 +95,7 @@ export default function AlertsPage() {
                   <td>
                     <div className="row-actions">
                       {!item.read ? <button className="btn btn-ghost btn-xs" disabled={!canWrite} onClick={() => void acknowledge(item)}><CheckCircle2 size={13} /> Acknowledge</button> : null}
-                      <button className="btn btn-ghost btn-xs" onClick={() => navigate(item.href)}>Open <AlertTriangle size={13} /></button>
+                      <button className="btn btn-ghost btn-xs" onClick={() => { if (isSafeInternalHref(item.href)) navigate(item.href) }}>Open <AlertTriangle size={13} /></button>
                     </div>
                   </td>
                 </tr>

@@ -23,7 +23,7 @@ COPY pom.xml ./
 RUN mvn -B -DskipTests dependency:go-offline
 COPY src ./src
 COPY --from=web /web/dist ./src/main/resources/static/app
-RUN mvn -B -DskipTests package
+RUN mvn -B package
 
 #
 # Runtime-only image. Build tools stay in the builder stages.
@@ -42,10 +42,14 @@ RUN apk add --no-cache ca-certificates openssl curl su-exec tzdata \
     && mkdir -p /app /data \
     && chown -R o365:o365 /app /data
 
+WORKDIR /app
+VOLUME ["/data"]
+
 ENV TZ=UTC \
     LANG=C.UTF-8 \
     LC_ALL=C.UTF-8 \
-    HOME=/tmp
+    HOME=/tmp \
+    DB_URL="jdbc:h2:/data/o365;DB_CLOSE_DELAY=-1"
 
 COPY --from=build --chown=o365:o365 /build/target/*.jar /app/app.jar
 COPY --chown=o365:o365 LICENSE THIRD_PARTY_NOTICES.md /app/
@@ -56,6 +60,6 @@ EXPOSE 9527 8443
 STOPSIGNAL SIGTERM
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
-  CMD sh -c 'curl -fsS http://127.0.0.1:9527/ >/dev/null || curl -kfsS https://127.0.0.1:8443/ >/dev/null'
+  CMD sh -c 'if [ "${TLS_ENABLED:-false}" = "true" ]; then curl -kfsS "https://127.0.0.1:${TLS_PORT:-8443}/app/" >/dev/null; else curl -fsS "http://127.0.0.1:${SERVER_PORT:-9527}/app/" >/dev/null; fi'
 
 ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]

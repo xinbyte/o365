@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from 'react'
-import { CheckCircle2, X } from 'lucide-react'
+import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react'
+import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react'
 
 interface ToastItem {
   id: number
@@ -22,13 +22,19 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     window.setTimeout(() => setItems((current) => current.filter((item) => item.id !== id)), 4200)
   }, [])
 
+  const value = useMemo<ToastContextValue>(() => ({ push }), [push])
+
   return (
-    <ToastContext.Provider value={{ push }}>
+    <ToastContext.Provider value={value}>
       {children}
       <div className="toast-stack" role="status" aria-live="polite">
         {items.map((item) => (
-          <div key={item.id} className={`toast toast-${item.tone ?? 'success'}`}>
-            <CheckCircle2 size={18} />
+          <div
+            key={item.id}
+            className={`toast toast-${item.tone ?? 'success'}`}
+            role={item.tone === 'danger' ? 'alert' : undefined}
+          >
+            {item.tone === 'danger' ? <AlertCircle size={18} /> : item.tone === 'info' ? <Info size={18} /> : <CheckCircle2 size={18} />}
             <div className="toast-copy">
               <strong>{item.title}</strong>
               {item.detail ? <span>{item.detail}</span> : null}

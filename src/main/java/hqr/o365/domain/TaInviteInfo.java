@@ -4,8 +4,16 @@ import java.util.Date;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.Table;
 
 @Entity
+@Table(
+	name = "ta_invite_info",
+	indexes = {
+		@Index(name = "idx_ta_invite_seq_start", columnList = "seqNo,startDt")
+	}
+)
 public class TaInviteInfo {
 	@Id
 	private String inviteId;
@@ -13,14 +21,7 @@ public class TaInviteInfo {
 	private String licensesCn;
 	private Date startDt;
 	private Date endDt;
-	/*
-	 * 1 - Enabled
-	 * 2 - In-progress
-	 * 3 - Success
-	 * 4 - Failure
-	 */
 	private String inviteStatus = "1";
-	//Global App seqNo
 	private int seqNo;
 	private String suffix;
 	private String result;

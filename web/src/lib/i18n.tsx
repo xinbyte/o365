@@ -1,3 +1,4 @@
+import { safeStorageGet, safeStorageSet } from './safe'
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
 export type Lang = 'zh' | 'en'
@@ -1104,40 +1105,57 @@ const textRecords = new WeakMap<Text, TextRecord>()
 const attrRecords = new WeakMap<Element, Map<string, TextRecord>>()
 const attrs = ['placeholder', 'title', 'aria-label', 'alt']
 
-function applyLanguage(lang: Lang) {
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
-    acceptNode(node) {
-      const parent = node.parentElement
-      if (!parent) return NodeFilter.FILTER_REJECT
-      if (parent.closest('[data-i18n-ignore], script, style, code, pre')) return NodeFilter.FILTER_REJECT
-      return NodeFilter.FILTER_ACCEPT
-    },
-  })
-
-  let current: Node | null = walker.nextNode()
-  while (current) {
-    const node = current as Text
-    const value = node.nodeValue ?? ''
-    if (lang === 'zh') {
-      const record = textRecords.get(node)
-      if (record && value === record.translated) {
-        // already translated
-      } else {
-        const translated = translateText(value, 'zh')
-        if (translated !== value) textRecords.set(node, { source: value, translated })
-        node.nodeValue = translated
-      }
-    } else {
-      const record = textRecords.get(node)
-      if (record) {
-        if (value === record.translated) node.nodeValue = record.source
-        textRecords.delete(node)
-      }
+function translateTextNode(node: Text, lang: Lang) {
+  const parent = node.parentElement
+  if (!parent || parent.closest('[data-i18n-ignore], script, style, code, pre')) return
+  const value = node.nodeValue ?? ''
+  if (lang === 'zh') {
+    const record = textRecords.get(node)
+    if (record && value === record.translated) return
+    const translated = translateText(value, 'zh')
+    if (translated !== value) {
+      textRecords.set(node, { source: value, translated })
+      node.nodeValue = translated
     }
-    current = walker.nextNode()
+  } else {
+    const record = textRecords.get(node)
+    if (record) {
+      if (value === record.translated) node.nodeValue = record.source
+      textRecords.delete(node)
+    }
+  }
+}
+
+function applyLanguage(lang: Lang, roots?: Node[]) {
+  const targets = roots && roots.length > 0 ? roots : [document.body]
+  const elements = new Set<HTMLElement>()
+  for (const root of targets) {
+    if (!root.isConnected) continue
+    if (root.nodeType === Node.TEXT_NODE) {
+      translateTextNode(root as Text, lang)
+      continue
+    }
+    if (root.nodeType !== Node.ELEMENT_NODE) continue
+    const el = root as HTMLElement
+    if (el.closest('[data-i18n-ignore], script, style, code, pre')) continue
+    elements.add(el)
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        const parent = node.parentElement
+        if (!parent) return NodeFilter.FILTER_REJECT
+        if (parent.closest('[data-i18n-ignore], script, style, code, pre')) return NodeFilter.FILTER_REJECT
+        return NodeFilter.FILTER_ACCEPT
+      },
+    })
+    let current: Node | null = walker.nextNode()
+    while (current) {
+      translateTextNode(current as Text, lang)
+      current = walker.nextNode()
+    }
+    el.querySelectorAll<HTMLElement>('*').forEach((child) => elements.add(child))
   }
 
-  document.querySelectorAll<HTMLElement>('*').forEach((element) => {
+  elements.forEach((element) => {
     if (element.closest('[data-i18n-ignore], script, style, code, pre')) return
     let recordMap = attrRecords.get(element)
     for (const attr of attrs) {
@@ -1170,7 +1188,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(() => {
     const query = new URLSearchParams(window.location.search).get('lang')
     if (query === 'zh' || query === 'en') return query
-    const stored = localStorage.getItem('o365-lang')
+    const stored = safeStorageGet('o365-lang')
     if (stored === 'zh' || stored === 'en') return stored
     return 'zh'
   })
@@ -1178,43 +1196,53 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
   const setLang = (next: Lang) => {
     setLangState(next)
-    localStorage.setItem('o365-lang', next)
+    safeStorageSet('o365-lang', next)
   }
 
   useEffect(() => {
     langRef.current = lang
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en'
     let applying = false
-    const run = () => {
-      if (applying) return
-      applying = true
-      observer.disconnect()
-      applyLanguage(lang)
-      observer.observe(document.body, {
-        childList: true,
-        subtree: true,
-        characterData: true,
-        attributes: true,
-        attributeFilter: attrs,
-      })
-      applying = false
-    }
-    const observer = new MutationObserver(() => {
-      if (applying) return
-      window.requestAnimationFrame(run)
-    })
-    observer.observe(document.body, {
+    let rafId = 0
+    const observeOpts = {
       childList: true,
       subtree: true,
       characterData: true,
       attributes: true,
       attributeFilter: attrs,
+    }
+    const pendingRoots = new Set<Node>()
+    const run = (full = false) => {
+      rafId = 0
+      if (applying) return
+      applying = true
+      observer.disconnect()
+      const roots = full ? undefined : Array.from(pendingRoots)
+      pendingRoots.clear()
+      applyLanguage(lang, roots)
+      observer.observe(document.body, observeOpts)
+      applying = false
+    }
+    const observer = new MutationObserver((records) => {
+      if (applying) return
+      for (const rec of records) {
+        if (rec.type === 'childList') {
+          rec.addedNodes.forEach((n) => pendingRoots.add(n))
+        } else if (rec.target) {
+          pendingRoots.add(rec.target)
+        }
+      }
+      if (pendingRoots.size > 0 && rafId === 0) {
+        rafId = window.requestAnimationFrame(() => run(false))
+      }
     })
-    run()
-    const settleA = window.setTimeout(run, 120)
-    const settleB = window.setTimeout(run, 700)
+    observer.observe(document.body, observeOpts)
+    run(true)
+    const settleA = window.setTimeout(() => run(true), 120)
+    const settleB = window.setTimeout(() => run(true), 700)
     return () => {
       observer.disconnect()
+      if (rafId !== 0) window.cancelAnimationFrame(rafId)
       window.clearTimeout(settleA)
       window.clearTimeout(settleB)
     }
