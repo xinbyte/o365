@@ -106,4 +106,20 @@ class GraphPaginationTruncationTest {
             svc.shutdown();
         }
     }
+
+    @Test
+    void cloudflareCacheEnforcesCapacityBound() {
+        GraphTenantDirectoryService svc = new GraphTenantDirectoryService();
+        try {
+            long now = System.currentTimeMillis();
+            for (int i = 0; i < 600; i++) {
+                svc.cacheCloudflareZone("zone-" + i + ".example", now + 300_000L, now);
+            }
+            @SuppressWarnings("unchecked")
+            Map<String, Long> cache = (Map<String, Long>) ReflectionTestUtils.getField(svc, "cloudflareCache");
+            assertTrue(cache.size() <= 512, "cloudflareCache exceeded max size: " + cache.size());
+        } finally {
+            svc.shutdown();
+        }
+    }
 }

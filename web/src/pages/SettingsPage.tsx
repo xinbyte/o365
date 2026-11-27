@@ -182,7 +182,7 @@ export default function SettingsPage() {
         onClose={() => { setEditorOpen(false); setDraft({}) }}
         footer={
           <>
-            <button className="btn btn-secondary btn-sm" onClick={() => setEditorOpen(false)} disabled={busy}>Cancel</button>
+            <button className="btn btn-secondary btn-sm" onClick={() => { setEditorOpen(false); setDraft({}) }} disabled={busy}>Cancel</button>
             <button className="btn btn-primary btn-sm" onClick={saveSettings} disabled={!can('settings.write') || busy}>{busy ? 'Saving…' : 'Save configuration'}</button>
           </>
         }
