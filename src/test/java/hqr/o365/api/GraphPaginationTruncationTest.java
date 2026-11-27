@@ -19,6 +19,10 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.ArrayList;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -119,6 +123,32 @@ class GraphPaginationTruncationTest {
             Map<String, Long> cache = (Map<String, Long>) ReflectionTestUtils.getField(svc, "cloudflareCache");
             assertTrue(cache.size() <= 512, "cloudflareCache exceeded max size: " + cache.size());
         } finally {
+            svc.shutdown();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void cloudflareCacheEnforcesCapacityBoundConcurrently() {
+        GraphTenantDirectoryService svc = new GraphTenantDirectoryService();
+        ExecutorService pool = Executors.newFixedThreadPool(8);
+        try {
+            Map<String, Long> cache = (Map<String, Long>) ReflectionTestUtils.getField(svc, "cloudflareCache");
+            long now = System.currentTimeMillis();
+            List<CompletableFuture<Void>> futures = new ArrayList<CompletableFuture<Void>>();
+            for (int t = 0; t < 8; t++) {
+                final int threadId = t;
+                futures.add(CompletableFuture.runAsync(() -> {
+                    for (int i = 0; i < 200; i++) {
+                        svc.cacheCloudflareZone("t" + threadId + "-z" + i + ".example", now + 300_000L, now);
+                        assertTrue(cache.size() <= 512, "Exceeded cap under concurrency: " + cache.size());
+                    }
+                }, pool));
+            }
+            CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
+            assertTrue(cache.size() <= 512, "Final size exceeded cap: " + cache.size());
+        } finally {
+            pool.shutdownNow();
             svc.shutdown();
         }
     }

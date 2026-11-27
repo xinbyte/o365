@@ -114,6 +114,7 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
     private final RestTemplate cloudflareRest = cloudflareTemplate();
     private static final int MAX_CLOUDFLARE_CACHE = 512;
     private final Map<String, Long> cloudflareCache = new ConcurrentHashMap<String, Long>();
+    private final Object cloudflareCacheLock = new Object();
     private final ExecutorService fanoutPool = new ThreadPoolExecutor(
             4, 4, 30L, TimeUnit.SECONDS,
             new ArrayBlockingQueue<Runnable>(128),
@@ -1478,12 +1479,14 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
     }
 
     void cacheCloudflareZone(String zone, long expiresAt, long now) {
-        if (cloudflareCache.size() >= MAX_CLOUDFLARE_CACHE) {
-            cloudflareCache.entrySet().removeIf(e -> e.getValue() <= now);
-            if (cloudflareCache.size() >= MAX_CLOUDFLARE_CACHE) {
-                cloudflareCache.clear();
+        synchronized (cloudflareCacheLock) {
+            if (!cloudflareCache.containsKey(zone) && cloudflareCache.size() >= MAX_CLOUDFLARE_CACHE) {
+                cloudflareCache.entrySet().removeIf(e -> e.getValue() <= now);
+                if (cloudflareCache.size() >= MAX_CLOUDFLARE_CACHE) {
+                    cloudflareCache.clear();
+                }
             }
+            cloudflareCache.put(zone, expiresAt);
         }
-        cloudflareCache.put(zone, expiresAt);
     }
 }
