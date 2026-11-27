@@ -1,3 +1,5 @@
+import { API_BASE } from '../api/client'
+import { exportCsv } from '../lib/safe'
 import { useState } from 'react'
 import { Activity, CheckCircle2, ChevronLeft, ChevronRight, Clock3, Download, Info, RefreshCw, RotateCw, Search, Trash2, TriangleAlert, Workflow } from 'lucide-react'
 import { apiGet } from '../api/client'
@@ -96,18 +98,11 @@ export default function OperationsPage() {
   }
 
   const exportAudit = () => {
-    const header = ['time', 'actor', 'action', 'target', 'tenant', 'result', 'detail']
-    const lines = [header.join(',')]
-    for (const event of auditEvents) {
-      const values = [event.time, event.actor, event.action, event.target, event.tenant, event.result, event.detail ?? '']
-      lines.push(values.map((value) => `"${String(value ?? '').replace(/"/g, '""')}"`).join(','))
-    }
-    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' })
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(blob)
-    link.download = 'o365-audit.csv'
-    link.click()
-    URL.revokeObjectURL(link.href)
+    exportCsv(
+      'o365-audit.csv',
+      ['time', 'actor', 'action', 'target', 'tenant', 'result', 'detail'],
+      auditEvents.map((event) => [event.time, event.actor, event.action, event.target, event.tenant, event.result, event.detail ?? '']),
+    )
   }
 
   return (
@@ -158,7 +153,7 @@ export default function OperationsPage() {
                   {job.status === 'FAILED' || job.status === 'PARTIAL' || job.status === 'CANCELLED' ? (
                     <button className="icon-btn icon-btn-sm" aria-label="Retry job" title="Retry job" disabled={!canWrite} onClick={() => void retry(job.id)}><RotateCw size={15} /></button>
                   ) : null}
-                  <a className="icon-btn icon-btn-sm" aria-label="Download result" title="Download result" href={`/api/v1/jobs/${job.id}/result`} target="_blank" rel="noreferrer"><Download size={15} /></a>
+                  <a className="icon-btn icon-btn-sm" aria-label="Download result" title="Download result" href={`${API_BASE}/jobs/${job.id}/result`} target="_blank" rel="noreferrer"><Download size={15} /></a>
                   {job.status !== 'RUNNING' && job.status !== 'QUEUED' ? (
                     <button className="icon-btn icon-btn-sm" aria-label="Delete job" title="Delete job" disabled={!canWrite} onClick={() => void deleteJob(job.id)}><Trash2 size={15} /></button>
                   ) : null}

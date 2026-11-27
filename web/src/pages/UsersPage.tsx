@@ -19,6 +19,7 @@ import { UsersGlyph } from '../components/icons'
 import type { User, UserStatus } from '../types'
 import { apiPatch, apiPost, IS_BACKEND } from '../api/client'
 import { useTenant } from '../lib/tenant'
+import { exportCsv } from '../lib/safe'
 import { useAuditEvents, useSettings, useTenantLicenses, useTenantUsers } from '../lib/data'
 import PrivilegedUsersCard from '../components/PrivilegedUsersCard'
 import { useAuth } from '../lib/auth'
@@ -290,18 +291,11 @@ export default function UsersPage() {
   }
 
   const exportUsers = () => {
-    const header = ['name', 'upn', 'status', 'licenses', 'role', 'location', 'lastSignIn']
-    const lines = [header.join(',')]
-    for (const item of pageRows) {
-      const values = [item.name, item.upn, item.status, item.licenses.join('; '), item.role, item.location, item.lastSignIn]
-      lines.push(values.map((value) => `"${String(value ?? '').replace(/"/g, '""')}"`).join(','))
-    }
-    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' })
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(blob)
-    link.download = 'o365-users.csv'
-    link.click()
-    URL.revokeObjectURL(link.href)
+    exportCsv(
+      'o365-users.csv',
+      ['name', 'upn', 'status', 'licenses', 'role', 'location', 'lastSignIn'],
+      pageRows.map((item) => [item.name, item.upn, item.status, item.licenses.join('; '), item.role, item.location, item.lastSignIn]),
+    )
   }
 
   const administratorView = role === 'Global Administrator'
@@ -473,10 +467,14 @@ export default function UsersPage() {
             </label>
             <div className="pagination">
               <button className="icon-btn icon-btn-sm" disabled={currentPage === 1} onClick={() => goToPage(currentPage - 1)} aria-label="Previous page"><ChevronLeft size={16} /></button>
-              {Array.from({ length: Math.min(5, pageCount) }, (_, index) => {
-                const pageNumber = index + 1
-                return <button key={pageNumber} className={classNames('page-btn', currentPage === pageNumber && 'page-btn-active')} onClick={() => goToPage(pageNumber)}>{pageNumber}</button>
-              })}
+              {(() => {
+                const count = Math.min(5, pageCount)
+                const start = Math.max(1, Math.min(currentPage - 2, pageCount - count + 1))
+                return Array.from({ length: count }, (_, index) => {
+                  const pageNumber = start + index
+                  return <button key={pageNumber} className={classNames('page-btn', currentPage === pageNumber && 'page-btn-active')} onClick={() => goToPage(pageNumber)}>{pageNumber}</button>
+                })
+              })()}
               <button className="icon-btn icon-btn-sm" disabled={currentPage === pageCount} onClick={() => goToPage(currentPage + 1)} aria-label="Next page"><ChevronRight size={16} /></button>
             </div>
           </div>
@@ -998,31 +996,37 @@ function CreateUserModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
-  const submit = (event: FormEvent) => {
+  const [submitting, setSubmitting] = useState(false)
+  const submit = async (event: FormEvent) => {
     event.preventDefault()
-    if (!name.trim() || !prefix.trim() || password.length < 8) return
+    if (submitting || !name.trim() || !prefix.trim() || password.length < 8) return
     const id = `new-${Date.now()}`
     const selected = licenseOptions.find((option) => option.id === license)
-    onCreate({
-      id,
-      tenantId,
-      name: name.trim(),
-      upn: `${prefix.trim()}@${domain}`,
-      status: 'Enabled',
-      licenses: selected ? [selected.name] : [],
-      licenseIds: selected ? [selected.id] : [],
-      role,
-      location: 'US',
-      lastSignIn: 'Never',
-      created: new Date().toISOString().slice(0, 10),
-      initials: name.trim().split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase(),
-      color: '#0F6CBD',
-    }, password)
-    setName('')
-    setPrefix('')
-    setPassword('')
-    setLicense(licenseOptions[0]?.id ?? 'None')
-    setRole('—')
+    setSubmitting(true)
+    try {
+      await Promise.resolve(onCreate({
+        id,
+        tenantId,
+        name: name.trim(),
+        upn: `${prefix.trim()}@${domain}`,
+        status: 'Enabled',
+        licenses: selected ? [selected.name] : [],
+        licenseIds: selected ? [selected.id] : [],
+        role,
+        location: 'US',
+        lastSignIn: 'Never',
+        created: new Date().toISOString().slice(0, 10),
+        initials: name.trim().split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase(),
+        color: '#0F6CBD',
+      }, password))
+      setName('')
+      setPrefix('')
+      setPassword('')
+      setLicense(licenseOptions[0]?.id ?? 'None')
+      setRole('—')
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -1033,7 +1037,7 @@ function CreateUserModal({
       footer={
         <>
           <button className="btn btn-secondary btn-sm" onClick={onClose}>Cancel</button>
-          <button className="btn btn-primary btn-sm" form="create-user-form" type="submit">Create user</button>
+          <button className="btn btn-primary btn-sm" form="create-user-form" type="submit" disabled={submitting}>{submitting ? "Creating…" : "Create user"}</button>
         </>
       }
     >

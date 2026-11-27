@@ -2,16 +2,24 @@ package hqr.o365.domain;
 
 import java.util.Date;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
 
 @Entity
-@Table(name = "ta_audit_event")
+@Table(
+    name = "ta_audit_event",
+    indexes = {
+        @Index(name = "idx_ta_audit_created_at", columnList = "createdAt"),
+        @Index(name = "idx_ta_audit_tenant_created", columnList = "tenantId,createdAt")
+    }
+)
 public class TaAuditEvent {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -22,6 +30,8 @@ public class TaAuditEvent {
     private String action;
     private String target;
     private String result;
+
+    @Column(length = 1000)
     private String detail;
 
     @Temporal(TemporalType.TIMESTAMP)

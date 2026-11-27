@@ -4,12 +4,19 @@ import java.util.Date;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
 
 @Entity
-@Table(name = "ta_tenant_metric_daily")
+@Table(
+    name = "ta_tenant_metric_daily",
+    indexes = {
+        @Index(name = "idx_ta_metric_daily_tenant_date", columnList = "tenantId,snapshotDate"),
+        @Index(name = "idx_ta_metric_daily_date", columnList = "snapshotDate")
+    }
+)
 public class TaTenantMetricDaily {
     @Id
     private String id;

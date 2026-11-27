@@ -5,7 +5,7 @@ import { bytes, pct } from '../lib/format'
 import { useLanguage } from '../lib/i18n'
 import { useTenant } from '../lib/tenant'
 import { useAuditEvents, useData, useTenantApplications, useTenantDomains, useTenantHistory, useTenantLicenses, useTenantUsage, useTenantUsers } from '../lib/data'
-import { apiPost, IS_BACKEND } from '../api/client'
+import { API_BASE, apiPost, IS_BACKEND } from '../api/client'
 import { useToast } from '../lib/toast'
 import { useAuth } from '../lib/auth'
 import { Avatar, Badge, Card, CardHeader, HealthRing, Modal, PageHeader, ProgressBar, Tabs } from '../components/ui'
@@ -40,10 +40,11 @@ export default function TenantOverviewPage() {
   const [revealedSecret, setRevealedSecret] = useState('')
   const [revealBusy, setRevealBusy] = useState(false)
   const tenant = tenants.find((item) => item.id === tenantId)
-  const tenantUsersState = useTenantUsers(tenant?.id ?? 'none', { size: 6 })
-  const tenantDomainsState = useTenantDomains(tenant?.id ?? 'none')
-  const tenantLicensesState = useTenantLicenses(tenant?.id ?? 'none')
-  const tenantAppsState = useTenantApplications(tenant?.id ?? 'none')
+  const hasTenant = Boolean(tenant)
+  const tenantUsersState = useTenantUsers(tenant?.id ?? 'none', { size: 6 }, hasTenant && (tab === 'overview' || tab === 'users'))
+  const tenantDomainsState = useTenantDomains(tenant?.id ?? 'none', hasTenant && (tab === 'overview' || tab === 'domains'))
+  const tenantLicensesState = useTenantLicenses(tenant?.id ?? 'none', hasTenant && (tab === 'overview' || tab === 'licenses'))
+  const tenantAppsState = useTenantApplications(tenant?.id ?? 'none', hasTenant && (tab === 'overview' || tab === 'apps'))
   const tenantHistory = useTenantHistory(tenant?.id ?? 'none', 30)
   const tenantUsage = useTenantUsage(tenant?.id ?? 'none', tab === 'usage')
   const tenantUsers = tenantUsersState.users
@@ -451,7 +452,7 @@ export default function TenantOverviewPage() {
                 <CardHeader
                   title={title}
                   description={description}
-                  action={report?.available ? <a className="btn btn-secondary btn-sm" href={`/api/v1/tenants/${tenant.id}/usage/${file}/csv`} download><Download size={14} /> CSV</a> : <Icon size={16} />}
+                  action={report?.available ? <a className="btn btn-secondary btn-sm" href={`${API_BASE}/tenants/${tenant.id}/usage/${file}/csv`} download><Download size={14} /> CSV</a> : <Icon size={16} />}
                 />
                 {tenantUsage.loading ? <div className="inline-empty">Loading usage report…</div> : null}
                 {!tenantUsage.loading && tenantUsage.error ? <div className="inline-empty">{tenantUsage.error}</div> : null}

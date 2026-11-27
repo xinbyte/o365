@@ -2,14 +2,23 @@ package hqr.o365.domain;
 
 import java.util.Date;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
 
 @Entity
-@Table(name = "ta_job")
+@Table(
+    name = "ta_job",
+    indexes = {
+        @Index(name = "idx_ta_job_created_at", columnList = "createdAt"),
+        @Index(name = "idx_ta_job_tenant_created", columnList = "tenantId,createdAt")
+    }
+)
 public class TaJob {
     @Id
     private String id;
@@ -21,8 +30,17 @@ public class TaJob {
     private int total;
     private int succeeded;
     private int failed;
+
+    @Lob
+    @Column(columnDefinition = "CLOB")
     private String payload;
+
+    @Lob
+    @Column(columnDefinition = "CLOB")
     private String result;
+
+    @Lob
+    @Column(columnDefinition = "CLOB")
     private String error;
 
     @Temporal(TemporalType.TIMESTAMP)

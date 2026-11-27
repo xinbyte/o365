@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import hqr.o365.dao.TaMasterCdRepo;
 import hqr.o365.dao.TaUserRepo;
@@ -15,16 +16,17 @@ import hqr.o365.domain.TaUser;
 
 @Service
 public class RegUser {
-	
+
 	@Autowired
 	private TaUserRepo tur;
-	
+
 	@Autowired
 	private TaMasterCdRepo tmc;
 
 	@Autowired
 	private PasswordEncoder passwordEncoder;
 
+	@Transactional
 	@CacheEvict(value={"cacheTaUser","cacheGlobalInd"}, allEntries = true)
 	public void save(TaUser user) {
 		String password = user.getPasswd();

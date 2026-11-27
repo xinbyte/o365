@@ -76,7 +76,8 @@ docker compose -f deploy/docker-compose.yml up -d --force-recreate
 
 ```nginx
 server {
-  listen 443 ssl http2;
+  listen 443 ssl;
+    http2 on;
   server_name o365.example.com;
 
   ssl_certificate     /etc/letsencrypt/live/o365.example.com/fullchain.pem;
@@ -169,7 +170,7 @@ openssl pkcs12 -export \
   -inkey privkey.pem \
   -out o365.p12 \
   -name o365 \
-  -passout pass:"$TLS_KEY_STORE_PASSWORD"
+  -passout env:TLS_KEY_STORE_PASSWORD
 ```
 
 运行：

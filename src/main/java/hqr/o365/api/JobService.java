@@ -6,32 +6,42 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletionService;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorCompletionService;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
+import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONObject;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import hqr.o365.dao.TaJobRepo;
 import hqr.o365.dao.TaOfficeInfoRepo;
 import hqr.o365.domain.TaJob;
 import hqr.o365.domain.TaOfficeInfo;
+import hqr.o365.graph.GraphException;
 import hqr.o365.service.ScanAppStatusServiceForOne;
 
 @Service
 public class JobService {
+
+    private static final Logger log = LoggerFactory.getLogger(JobService.class);
 
     @Autowired private TaJobRepo repo;
     @Autowired private TaOfficeInfoRepo tenantRepo;
@@ -39,9 +49,43 @@ public class JobService {
     @Autowired private ScanAppStatusServiceForOne reportScan;
     @Autowired private AuditService audit;
 
-    private final ExecutorService executor = Executors.newFixedThreadPool(2);
-    private final ExecutorService syncExecutor = Executors.newFixedThreadPool(4);
+    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ExecutorService executor = new ThreadPoolExecutor(
+            2, 2, 0L, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<Runnable>(128),
+            namedThreadFactory("o365-job-"));
+    private final ExecutorService syncExecutor = new ThreadPoolExecutor(
+            4, 4, 0L, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<Runnable>(256),
+            namedThreadFactory("o365-sync-"));
     private final Set<String> cancelRequests = ConcurrentHashMap.newKeySet();
+
+    private static ThreadFactory namedThreadFactory(String prefix) {
+        AtomicInteger idx = new AtomicInteger(1);
+        return r -> {
+            Thread t = new Thread(r, prefix + idx.getAndIncrement());
+            t.setDaemon(true);
+            return t;
+        };
+    }
+
+    @PostConstruct
+    public void recoverInterruptedJobs() {
+        try {
+            List<TaJob> all = repo.findAll();
+            Date now = new Date();
+            for (TaJob job : all) {
+                if ("QUEUED".equals(job.getStatus()) || "RUNNING".equals(job.getStatus())) {
+                    job.setStatus("FAILED");
+                    job.setError("Interrupted by server restart");
+                    job.setFinishedAt(now);
+                    repo.save(job);
+                }
+            }
+        } catch (Exception ex) {
+            log.warn("Failed to recover interrupted jobs on startup: {}", ex.getMessage());
+        }
+    }
 
     public TaJob submit(String type, String tenantId, Map<String, Object> payload) {
         TaJob job = new TaJob();
@@ -51,10 +95,22 @@ public class JobService {
         job.setStatus("QUEUED");
         job.setProgress(0);
         job.setTotal(count(payload));
-        job.setPayload(JSON.toJSONString(payload == null ? Collections.emptyMap() : payload));
+        try {
+            job.setPayload(objectMapper.writeValueAsString(payload == null ? Collections.emptyMap() : payload));
+        } catch (Exception ex) {
+            throw new GraphException(400, "INVALID_JOB_PAYLOAD", "Invalid job payload");
+        }
         job.setCreatedAt(new Date());
         repo.save(job);
-        executor.submit(() -> execute(job.getId()));
+        try {
+            executor.submit(() -> execute(job.getId()));
+        } catch (RejectedExecutionException ex) {
+            job.setStatus("FAILED");
+            job.setError("Job queue is full; try again later");
+            job.setFinishedAt(new Date());
+            repo.save(job);
+            throw new GraphException(429, "JOB_QUEUE_FULL", "Background job queue is full. Try again later.");
+        }
         return job;
     }
 
@@ -70,9 +126,11 @@ public class JobService {
                 || "PARTIAL".equals(status) || "CANCELLED".equals(status);
     }
 
-    public boolean cancel(String id) {
+    public synchronized boolean cancel(String id) {
         TaJob job = repo.findById(id).orElse(null);
-        if (job == null) return false;
+        if (job == null || isTerminal(job.getStatus())) {
+            return false;
+        }
         cancelRequests.add(id);
         if ("QUEUED".equals(job.getStatus())) {
             job.setStatus("CANCELLED");
@@ -113,10 +171,9 @@ public class JobService {
                         error = ex.getMessage();
                     }
                     done++;
-                    job.setProgress(percent(done, ids.size()));
-                    job.setSucceeded(succeeded);
-                    job.setFailed(failed);
-                    repo.save(job);
+                    if (done % 5 == 0 || done == ids.size()) {
+                        saveProgress(job, percent(done, ids.size()), succeeded, failed);
+                    }
                 }
             } else if ("license.assign".equals(job.getType())) {
                 List<String> ids = list(payload.get("userIds"));
@@ -138,10 +195,9 @@ public class JobService {
                         error = ex.getMessage();
                     }
                     done++;
-                    job.setProgress(percent(done, ids.size()));
-                    job.setSucceeded(succeeded);
-                    job.setFailed(failed);
-                    repo.save(job);
+                    if (done % 5 == 0 || done == ids.size()) {
+                        saveProgress(job, percent(done, ids.size()), succeeded, failed);
+                    }
                 }
             } else if ("tenant.sync".equals(job.getType())) {
                 List<Integer> seqNos = integers(payload.get("seqNos"));
@@ -153,18 +209,21 @@ public class JobService {
                 job.setTotal(seqNos.size());
                 int done = 0;
                 if (!seqNos.isEmpty()) {
-                    // Each tenant has its own app credentials and token cache.
-                    // Four tenants in flight keeps Graph work moving without
-                    // exhausting the small H2 connection pool.
                     CompletionService<Integer> completion = new ExecutorCompletionService<Integer>(syncExecutor);
+                    List<Future<Integer>> futures = new ArrayList<Future<Integer>>();
                     for (Integer seqNo : seqNos) {
-                        completion.submit(() -> {
+                        futures.add(completion.submit(() -> {
                             directory.refreshMetrics(seqNo);
                             return seqNo;
-                        });
+                        }));
                     }
                     for (int i = 0; i < seqNos.size(); i++) {
-                        if (cancelRequests.contains(id)) break;
+                        if (cancelRequests.contains(id)) {
+                            for (Future<Integer> f : futures) {
+                                f.cancel(true);
+                            }
+                            break;
+                        }
                         try {
                             Future<Integer> finished = completion.take();
                             finished.get();
@@ -175,10 +234,9 @@ public class JobService {
                             error = cause.getMessage();
                         }
                         done++;
-                        job.setProgress(percent(done, seqNos.size()));
-                        job.setSucceeded(succeeded);
-                        job.setFailed(failed);
-                        repo.save(job);
+                        if (done % 5 == 0 || done == seqNos.size()) {
+                            saveProgress(job, percent(done, seqNos.size()), succeeded, failed);
+                        }
                     }
                 }
             } else if ("report.health".equals(job.getType())) {
@@ -200,10 +258,9 @@ public class JobService {
                         error = ex.getMessage();
                     }
                     done++;
-                    job.setProgress(percent(done, seqNos.size()));
-                    job.setSucceeded(succeeded);
-                    job.setFailed(failed);
-                    repo.save(job);
+                    if (done % 5 == 0 || done == seqNos.size()) {
+                        saveProgress(job, percent(done, seqNos.size()), succeeded, failed);
+                    }
                 }
             } else {
                 failed = 1;
@@ -217,7 +274,7 @@ public class JobService {
         job.setSucceeded(succeeded);
         job.setFailed(failed);
         job.setProgress(cancelled ? job.getProgress() : 100);
-        job.setError(error == null ? "" : error);
+        job.setError(truncate(error, 4000));
         job.setResult("succeeded=" + succeeded + ", failed=" + failed);
         job.setFinishedAt(new Date());
         if (cancelled) job.setStatus("CANCELLED");
@@ -230,6 +287,18 @@ public class JobService {
         } else {
             audit.success(job.getTenantId(), "job." + job.getType(), job.getId(), job.getStatus());
         }
+    }
+
+    private void saveProgress(TaJob job, int progress, int succeeded, int failed) {
+        job.setProgress(progress);
+        job.setSucceeded(succeeded);
+        job.setFailed(failed);
+        repo.save(job);
+    }
+
+    private String truncate(String value, int maxLen) {
+        if (value == null) return "";
+        return value.length() <= maxLen ? value : value.substring(0, maxLen);
     }
 
     private int count(Map<String, Object> payload) {
@@ -247,8 +316,12 @@ public class JobService {
 
     private Map<String, Object> parse(String json) {
         if (json == null || json.isEmpty()) return new LinkedHashMap<String, Object>();
-        JSONObject object = JSON.parseObject(json);
-        return object == null ? new LinkedHashMap<String, Object>() : new LinkedHashMap<String, Object>(object);
+        try {
+            Map<String, Object> parsed = objectMapper.readValue(json, new TypeReference<Map<String, Object>>() {});
+            return parsed == null ? new LinkedHashMap<String, Object>() : new LinkedHashMap<String, Object>(parsed);
+        } catch (Exception ex) {
+            return new LinkedHashMap<String, Object>();
+        }
     }
 
     private List<String> list(Object value) {
@@ -272,7 +345,6 @@ public class JobService {
             try {
                 result.add(Integer.parseInt(item));
             } catch (NumberFormatException ignored) {
-                // skip invalid seqNo
             }
         }
         return result;

@@ -77,7 +77,7 @@ export default function DashboardPage() {
             tone: job.status === 'FAILED' ? 'danger' : job.failed > 0 ? 'info' : 'success',
           })
           // Refresh portfolios, history, audit and usage after the background job.
-          window.setTimeout(() => window.location.reload(), 1200)
+          window.setTimeout(() => { void refresh() }, 1200)
         }
       } catch {
         if (active) {

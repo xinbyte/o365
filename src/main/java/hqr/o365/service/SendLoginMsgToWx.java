@@ -4,6 +4,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -23,6 +25,8 @@ import hqr.o365.domain.TaMasterCd;
 
 @Service
 public class SendLoginMsgToWx {
+
+	private static final Logger log = LoggerFactory.getLogger(SendLoginMsgToWx.class);
 
 	private final RestTemplate restTemplate = RestTemplateFactory.create(null);
 
@@ -44,10 +48,13 @@ public class SendLoginMsgToWx {
 	}
 
 	public boolean sendMsg(String username, String remoteIP, String challengeCode) {
+		return sendMsg(username, remoteIP, challengeCode, null, null);
+	}
+
+	public boolean sendMsg(String username, String remoteIP, String challengeCode,
+			String wrappedDek, String adminPassword) {
 		boolean status = false;
 		if (!hasApprovers()) {
-			// Never broadcast login-approval requests to the whole enterprise when
-			// the approver allowlist is missing; callers must fail closed.
 			return false;
 		}
 
@@ -60,7 +67,15 @@ public class SendLoginMsgToWx {
 		Optional<TaMasterCd> opt3 = tmc.findById("WX_AGENTID");
 		if (opt1.isPresent() && opt2.isPresent() && opt3.isPresent()) {
 			corpId = opt1.get().getCd();
-			corpSecret = crypto.decrypt(opt2.get().getCd());
+			String rawSecret = opt2.get().getCd();
+			if (crypto.isUnlocked() || !crypto.isEncrypted(rawSecret)) {
+				corpSecret = crypto.decrypt(rawSecret);
+			} else if (wrappedDek != null && !wrappedDek.isEmpty() && adminPassword != null && !adminPassword.isEmpty()) {
+				corpSecret = crypto.decryptWithWrappedDek(rawSecret, wrappedDek, adminPassword);
+			} else {
+				log.warn("Cannot decrypt WX_CORPSECRET while vault is locked");
+				return false;
+			}
 			agentId = opt3.get().getCd();
 		}
 
@@ -116,7 +131,7 @@ public class SendLoginMsgToWx {
 					}
 				}
 			} catch (Exception e) {
-				System.out.println("Failed to push WeChat login approval message");
+				log.warn("Failed to push WeChat login approval message: {}", e.getMessage());
 			}
 		}
 

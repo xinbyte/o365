@@ -4,6 +4,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -24,8 +26,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import hqr.o365.domain.TaOfficeInfo;
 
 /**
- * Minimal, retry-aware Microsoft Graph client. Every request is scoped to an
- * explicit tenant; there is no shared "selected tenant" state.
+ * Minimal, retry-aware Microsoft Graph client.
  */
 @Service
 public class GraphClient {
@@ -46,7 +47,7 @@ public class GraphClient {
     @Value("${graph.base-url:https://graph.microsoft.com/v1.0}")
     private String graphBaseUrl;
 
-    @Value("${UA:Mozilla/5.0}")
+    @Value("${UA:O365Admin/2.0.0}")
     private String userAgent;
 
     public JsonNode get(TaOfficeInfo tenant, String path, Map<String, String> query, boolean consistency) {
@@ -54,25 +55,62 @@ public class GraphClient {
     }
 
     public JsonNode getUrl(TaOfficeInfo tenant, String absoluteUrl, boolean consistency) {
+        validateGraphUrl(absoluteUrl);
         return exchange(tenant, absoluteUrl, HttpMethod.GET, null, consistency, true);
     }
 
+    public List<JsonNode> getAllPages(TaOfficeInfo tenant, String path, Map<String, String> query,
+                                      boolean consistency, int maxPages) {
+        List<JsonNode> items = new ArrayList<JsonNode>();
+        String nextUrl = buildUrl(path, query);
+        int page = 0;
+        int limit = Math.max(1, maxPages);
+        while (nextUrl != null && !nextUrl.isEmpty() && page < limit) {
+            JsonNode root = getUrl(tenant, nextUrl, consistency);
+            JsonNode values = root.path("value");
+            if (values.isArray()) {
+                for (JsonNode item : values) {
+                    items.add(item);
+                }
+            }
+            nextUrl = root.path("@odata.nextLink").asText(null);
+            page++;
+        }
+        return items;
+    }
+
     public String getText(TaOfficeInfo tenant, String path, Map<String, String> query) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.set(HttpHeaders.AUTHORIZATION, "Bearer " + token(tenant));
-        headers.set(HttpHeaders.USER_AGENT, userAgent);
-        headers.set(HttpHeaders.ACCEPT, "text/csv,application/json");
-        HttpEntity<String> request = new HttpEntity<String>(headers);
-        try {
-            ResponseEntity<byte[]> response = restTemplate.exchange(
-                    URI.create(buildUrl(path, query)), HttpMethod.GET, request, byte[].class);
-            return response.getBody() == null ? "" : new String(response.getBody(), StandardCharsets.UTF_8);
-        } catch (HttpStatusCodeException ex) {
-            throw new GraphException(ex.getRawStatusCode(), "GRAPH_REQUEST_FAILED", ex.getResponseBodyAsString());
-        } catch (GraphException ex) {
-            throw ex;
-        } catch (Exception ex) {
-            throw new GraphException(502, "GRAPH_REQUEST_FAILED", "Microsoft Graph report request failed: " + ex.getMessage());
+        String url = buildUrl(path, query);
+        URI uri = URI.create(url);
+        int attempts = 0;
+        boolean refreshed = false;
+        while (true) {
+            HttpHeaders headers = new HttpHeaders();
+            headers.set(HttpHeaders.AUTHORIZATION, "Bearer " + token(tenant));
+            headers.set(HttpHeaders.USER_AGENT, userAgent);
+            headers.set(HttpHeaders.ACCEPT, "text/csv,application/json");
+            HttpEntity<String> request = new HttpEntity<String>(headers);
+            try {
+                ResponseEntity<byte[]> response = restTemplate.exchange(uri, HttpMethod.GET, request, byte[].class);
+                return response.getBody() == null ? "" : new String(response.getBody(), StandardCharsets.UTF_8);
+            } catch (HttpStatusCodeException ex) {
+                int status = ex.getRawStatusCode();
+                if (status == 401 && !refreshed) {
+                    refreshed = true;
+                    tokenService.invalidate(tenant);
+                    continue;
+                }
+                if ((status == 429 || status == 503 || status == 504) && attempts < 2) {
+                    attempts++;
+                    sleep(retryAfter(ex, attempts));
+                    continue;
+                }
+                throw new GraphException(status, "GRAPH_REQUEST_FAILED", ex.getResponseBodyAsString());
+            } catch (GraphException ex) {
+                throw ex;
+            } catch (Exception ex) {
+                throw new GraphException(502, "GRAPH_REQUEST_FAILED", "Microsoft Graph report request failed: " + ex.getMessage());
+            }
         }
     }
 
@@ -88,6 +126,16 @@ public class GraphClient {
         exchange(tenant, buildUrl(path, null), HttpMethod.DELETE, null, false, false);
     }
 
+    private void validateGraphUrl(String absoluteUrl) {
+        if (absoluteUrl == null || absoluteUrl.isEmpty()) {
+            throw new GraphException(400, "INVALID_GRAPH_URL", "Empty Microsoft Graph URL");
+        }
+        String base = graphBaseUrl == null ? "https://graph.microsoft.com/v1.0" : graphBaseUrl;
+        if (!absoluteUrl.startsWith(base) && !absoluteUrl.startsWith("https://graph.microsoft.com/")) {
+            throw new GraphException(400, "INVALID_GRAPH_URL", "Untrusted Microsoft Graph URL");
+        }
+    }
+
     private String buildUrl(String path, Map<String, String> query) {
         String safePath = GraphInputValidator.validateGraphPath(path);
         UriComponentsBuilder builder = UriComponentsBuilder.fromHttpUrl(graphBaseUrl + safePath);
@@ -101,16 +149,17 @@ public class GraphClient {
 
     private JsonNode exchange(TaOfficeInfo tenant, String url, HttpMethod method, Object body,
                               boolean consistency, boolean expectBody) {
-        HttpHeaders headers = new HttpHeaders();
-        headers.set(HttpHeaders.AUTHORIZATION, "Bearer " + token(tenant));
-        headers.set(HttpHeaders.USER_AGENT, userAgent);
-        if (consistency) headers.add("ConsistencyLevel", "eventual");
-        if (body != null) headers.setContentType(MediaType.APPLICATION_JSON);
-
-        HttpEntity<Object> request = new HttpEntity<Object>(body, headers);
         URI uri = URI.create(url);
         int attempts = 0;
+        boolean refreshed = false;
         while (true) {
+            HttpHeaders headers = new HttpHeaders();
+            headers.set(HttpHeaders.AUTHORIZATION, "Bearer " + token(tenant));
+            headers.set(HttpHeaders.USER_AGENT, userAgent);
+            if (consistency) headers.add("ConsistencyLevel", "eventual");
+            if (body != null) headers.setContentType(MediaType.APPLICATION_JSON);
+
+            HttpEntity<Object> request = new HttpEntity<Object>(body, headers);
             try {
                 ResponseEntity<String> response = restTemplate.exchange(uri, method, request, String.class);
                 if (!expectBody || response.getBody() == null || response.getBody().isEmpty()) {
@@ -119,6 +168,11 @@ public class GraphClient {
                 return objectMapper.readTree(response.getBody());
             } catch (HttpStatusCodeException ex) {
                 int status = ex.getRawStatusCode();
+                if (status == 401 && !refreshed) {
+                    refreshed = true;
+                    tokenService.invalidate(tenant);
+                    continue;
+                }
                 if ((status == 429 || status == 503 || status == 504) && attempts < 2) {
                     attempts++;
                     sleep(retryAfter(ex, attempts));
@@ -154,6 +208,7 @@ public class GraphClient {
             Thread.sleep(millis);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
+            throw new GraphException(503, "REQUEST_INTERRUPTED", "Graph request interrupted");
         }
     }
 

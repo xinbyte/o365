@@ -8,12 +8,22 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.Table;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
 
 import hqr.o365.config.EncryptedStringConverter;
 
 @Entity
+@Table(
+	name = "ta_office_info",
+	indexes = {
+		@Index(name = "idx_ta_office_tenant_id", columnList = "tenantId"),
+		@Index(name = "idx_ta_office_selected", columnList = "selected"),
+		@Index(name = "idx_ta_office_archived", columnList = "archived")
+	}
+)
 public class TaOfficeInfo {
 	@Id
 	@GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -35,7 +45,6 @@ public class TaOfficeInfo {
 	private Date createDt;
 	private String lastUpdateId;
 	private Date lastUpdateDt;
-	//default is not selected
 	private String selected = "否";
 	private Boolean archived = Boolean.FALSE;
 	@Temporal(TemporalType.TIMESTAMP)

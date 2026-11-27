@@ -7,7 +7,6 @@ import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 
-import javax.swing.text.StyledEditorKit.ForegroundAction;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,7 +28,8 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 
-import cn.hutool.core.util.URLUtil;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import hqr.o365.config.SecretCryptoService;
 import hqr.o365.config.VaultLockedException;
 import hqr.o365.dao.TaAppRptRepo;
@@ -108,7 +108,7 @@ public class ScanAppStatusServiceForOne {
 					String body="";
 					HttpEntity<String> requestEntity = new HttpEntity<String>(body, headers);
 					try {
-						ResponseEntity<String> response= restTemplate.exchange(URLUtil.decode(endpoint1), HttpMethod.GET, requestEntity, String.class);
+						ResponseEntity<String> response= restTemplate.exchange(URLDecoder.decode(endpoint1, StandardCharsets.UTF_8), HttpMethod.GET, requestEntity, String.class);
 						if(response.getStatusCodeValue()==200) {
 							String totalAdmin = response.getBody();
 							taAppRpt.setTotalGlobalAdmin(totalAdmin);
@@ -127,7 +127,7 @@ public class ScanAppStatusServiceForOne {
 					String body2="";
 					HttpEntity<String> requestEntity2 = new HttpEntity<String>(body2, headers2);
 					try {
-						ResponseEntity<String> response2= restTemplate.exchange(URLUtil.decode(endpoint2), HttpMethod.GET, requestEntity2, String.class);
+						ResponseEntity<String> response2= restTemplate.exchange(URLDecoder.decode(endpoint2, StandardCharsets.UTF_8), HttpMethod.GET, requestEntity2, String.class);
 						if(response2.getStatusCodeValue()==200) {
 							String activeAdmin = response2.getBody();
 							taAppRpt.setEnableGlobalAdmin(activeAdmin);
@@ -148,7 +148,7 @@ public class ScanAppStatusServiceForOne {
 					String body3="";
 					HttpEntity<String> requestEntity3 = new HttpEntity<String>(body3, headers3);
 					try {
-						ResponseEntity<String> response3= restTemplate.exchange(URLUtil.decode(endpoint3), HttpMethod.GET, requestEntity3, String.class);
+						ResponseEntity<String> response3= restTemplate.exchange(URLDecoder.decode(endpoint3, StandardCharsets.UTF_8), HttpMethod.GET, requestEntity3, String.class);
 						if(response3.getStatusCodeValue()==200) {
 							String inActiveAdmin = response3.getBody();
 							taAppRpt.setDisableGloablAdmin(inActiveAdmin);
@@ -167,7 +167,7 @@ public class ScanAppStatusServiceForOne {
 					String body4="";
 					HttpEntity<String> requestEntity4 = new HttpEntity<String>(body4, headers4);
 					try {
-						ResponseEntity<String> response4= restTemplate.exchange(URLUtil.decode(endpoint4), HttpMethod.GET, requestEntity4, String.class);
+						ResponseEntity<String> response4= restTemplate.exchange(URLDecoder.decode(endpoint4, StandardCharsets.UTF_8), HttpMethod.GET, requestEntity4, String.class);
 						if(response4.getStatusCodeValue()==200) {
 							String totalUser = response4.getBody();
 							taAppRpt.setTotalUser(totalUser);
@@ -185,7 +185,7 @@ public class ScanAppStatusServiceForOne {
 					String body5="";
 					HttpEntity<String> requestEntity5 = new HttpEntity<String>(body5, headers5);
 					try {
-						ResponseEntity<String> response5 = restTemplate.exchange(URLUtil.decode(endpoint5), HttpMethod.GET, requestEntity5, String.class);
+						ResponseEntity<String> response5 = restTemplate.exchange(URLDecoder.decode(endpoint5, StandardCharsets.UTF_8), HttpMethod.GET, requestEntity5, String.class);
 						//200 -> OD is normal
 						//429 -> SPO=0
 						//400 -> No OD
@@ -236,7 +236,7 @@ public class ScanAppStatusServiceForOne {
 		String body1="";
 		HttpEntity<String> requestEntity1 = new HttpEntity<String>(body1, headers1);
 		try {
-			ResponseEntity<String> response1 = restTemplate.exchange(URLUtil.decode(endpoint1), HttpMethod.GET, requestEntity1, String.class);
+			ResponseEntity<String> response1 = restTemplate.exchange(URLDecoder.decode(endpoint1, StandardCharsets.UTF_8), HttpMethod.GET, requestEntity1, String.class);
 			if(response1.getStatusCodeValue()==200) {
 				JSONObject jo = JSON.parseObject(response1.getBody());
 				JSONArray ja = jo.getJSONArray("value");
@@ -291,9 +291,9 @@ public class ScanAppStatusServiceForOne {
 						return false;
 					}
 					@Override
-					public void handleError(ClientHttpResponse response) throws IOException {}
+					public void handleError(java.net.URI url, HttpMethod method, ClientHttpResponse response) throws IOException {}
 				});
-				ResponseEntity<String> response2 = restTemplate.exchange(URLUtil.decode(endpoint2), HttpMethod.GET, requestEntity2, String.class);
+				ResponseEntity<String> response2 = restTemplate.exchange(URLDecoder.decode(endpoint2, StandardCharsets.UTF_8), HttpMethod.GET, requestEntity2, String.class);
 				String body = response2.getBody();
 				//404 maybe SPO0
 				if(response2.getStatusCodeValue()==404) {

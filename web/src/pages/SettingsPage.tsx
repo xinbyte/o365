@@ -33,7 +33,6 @@ export default function SettingsPage() {
 
   const items = settings?.items ?? []
   const byKey = useMemo(() => new Map(items.map((item) => [item.key, item])), [items])
-  const value = (key: string) => byKey.get(key)?.value ?? '—'
   const integrations = settings?.integrations
 
   const openEditor = () => {
@@ -46,7 +45,7 @@ export default function SettingsPage() {
     try {
       await save(items.map((item) => ({ ...item, value: draft[item.key] ?? item.value })))
       push({ title: 'Settings saved', detail: 'ta_master_cd was updated.' })
-      setEditorOpen(false)
+      setEditorOpen(false); setDraft({})
     } catch (err) {
       push({ title: 'Settings save failed', detail: err instanceof Error ? err.message : 'The backend rejected the update.', tone: 'danger' })
     } finally {
@@ -180,7 +179,7 @@ export default function SettingsPage() {
       <Modal
         open={editorOpen}
         title="System configuration editor"
-        onClose={() => setEditorOpen(false)}
+        onClose={() => { setEditorOpen(false); setDraft({}) }}
         footer={
           <>
             <button className="btn btn-secondary btn-sm" onClick={() => setEditorOpen(false)} disabled={busy}>Cancel</button>

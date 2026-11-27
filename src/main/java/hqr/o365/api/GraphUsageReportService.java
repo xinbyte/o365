@@ -9,7 +9,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import jakarta.annotation.PreDestroy;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -33,6 +39,20 @@ public class GraphUsageReportService {
     @Autowired private GraphClient graph;
 
     private final Map<String, CachedUsage> usageCache = new ConcurrentHashMap<String, CachedUsage>();
+    private final ExecutorService reportPool = new ThreadPoolExecutor(
+            4, 4, 30L, TimeUnit.SECONDS,
+            new ArrayBlockingQueue<Runnable>(128),
+            r -> {
+                Thread t = new Thread(r, "o365-usage-");
+                t.setDaemon(true);
+                return t;
+            },
+            new ThreadPoolExecutor.CallerRunsPolicy());
+
+    @PreDestroy
+    public void shutdown() {
+        reportPool.shutdownNow();
+    }
 
     private static final class CachedUsage {
         private final Map<String, Object> data;
@@ -52,12 +72,27 @@ public class GraphUsageReportService {
         if (cached != null && cached.expiresAt > now) {
             return Collections.singletonMap("data", cached.data);
         }
+        CompletableFuture<Map<String, Object>> fMail = CompletableFuture.supplyAsync(() -> safely(() -> mailbox(tenant)), reportPool);
+        CompletableFuture<Map<String, Object>> fOd = CompletableFuture.supplyAsync(() -> safely(() -> oneDrive(tenant)), reportPool);
+        CompletableFuture<Map<String, Object>> fSp = CompletableFuture.supplyAsync(() -> safely(() -> sharePoint(tenant)), reportPool);
+        Map<String, Object> mailbox = fMail.join();
+        Map<String, Object> oneDrive = fOd.join();
+        Map<String, Object> sharePoint = fSp.join();
         Map<String, Object> data = new LinkedHashMap<String, Object>();
         data.put("scope", "tenant");
-        data.put("mailbox", safely(() -> mailbox(tenant)));
-        data.put("oneDrive", safely(() -> oneDrive(tenant)));
-        data.put("sharePoint", safely(() -> sharePoint(tenant)));
-        usageCache.put(cacheKey, new CachedUsage(data, now + CACHE_MILLIS));
+        data.put("mailbox", mailbox);
+        data.put("oneDrive", oneDrive);
+        data.put("sharePoint", sharePoint);
+        boolean anyAvailable = Boolean.TRUE.equals(mailbox.get("available"))
+                || Boolean.TRUE.equals(oneDrive.get("available"))
+                || Boolean.TRUE.equals(sharePoint.get("available"));
+        if (anyAvailable) {
+            if (usageCache.size() >= 512) {
+                usageCache.entrySet().removeIf(e -> e.getValue().expiresAt <= now);
+                if (usageCache.size() >= 512) usageCache.clear();
+            }
+            usageCache.put(cacheKey, new CachedUsage(data, now + CACHE_MILLIS));
+        }
         return Collections.singletonMap("data", data);
     }
 
@@ -72,8 +107,13 @@ public class GraphUsageReportService {
         UsageAggregate mailbox = new UsageAggregate("mailbox");
         UsageAggregate oneDrive = new UsageAggregate("oneDrive");
         UsageAggregate sharePoint = new UsageAggregate("sharePoint");
+        List<CompletableFuture<Map<String, Object>>> futures = new ArrayList<CompletableFuture<Map<String, Object>>>(tenants.size());
         for (TaOfficeInfo tenant : tenants) {
-            Map<String, Object> result = summary(tenant.getSeqNo());
+            int seqNo = tenant.getSeqNo();
+            futures.add(CompletableFuture.supplyAsync(() -> summary(seqNo), reportPool));
+        }
+        for (CompletableFuture<Map<String, Object>> future : futures) {
+            Map<String, Object> result = future.join();
             Object raw = result.get("data");
             if (!(raw instanceof Map)) continue;
             Map<?, ?> summary = (Map<?, ?>) raw;

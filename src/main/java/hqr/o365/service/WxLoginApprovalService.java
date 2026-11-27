@@ -10,7 +10,6 @@ import org.springframework.stereotype.Service;
 
 /**
  * Per-login challenge coordinator for WeChat Work approval.
- * Replaces the racy global USER_RESPONSE database row and 60s Thread.sleep polling.
  */
 @Service
 public class WxLoginApprovalService {
@@ -79,28 +78,24 @@ public class WxLoginApprovalService {
         if (text.isEmpty()) return false;
 
         String[] parts = text.split("\\s+");
+        if (parts.length != 2) {
+            return false;
+        }
         Boolean decision = null;
         String code = null;
         if ("Y".equals(parts[0]) || "YES".equals(parts[0])) {
             decision = Boolean.TRUE;
-            if (parts.length >= 2) code = parts[1];
+            code = parts[1];
         } else if ("N".equals(parts[0]) || "NO".equals(parts[0])) {
             decision = Boolean.FALSE;
-            if (parts.length >= 2) code = parts[1];
-        } else if (parts.length == 2 && ("Y".equals(parts[1]) || "N".equals(parts[1]))) {
+            code = parts[1];
+        } else if ("Y".equals(parts[1]) || "N".equals(parts[1])) {
             code = parts[0];
             decision = "Y".equals(parts[1]);
         }
-        if (decision == null) return false;
+        if (decision == null || code == null) return false;
 
-        PendingApproval target = null;
-        if (code != null) {
-            target = pending.remove(code);
-        } else if (pending.size() == 1) {
-            // Backward-compatible single-letter Y/N only when there is unambiguously 1 active login.
-            String onlyKey = pending.keySet().iterator().next();
-            target = pending.remove(onlyKey);
-        }
+        PendingApproval target = pending.remove(code);
         if (target == null || target.expiresAt < System.currentTimeMillis()) {
             return false;
         }

@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { safeStorageGet, safeStorageSet } from './safe'
 
 export type ThemeMode = 'light' | 'dark' | 'system'
 
@@ -16,12 +17,16 @@ function resolve(mode: ThemeMode) {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
 
+function isThemeMode(value: string | null): value is ThemeMode {
+  return value === 'light' || value === 'dark' || value === 'system'
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [mode, setModeState] = useState<ThemeMode>(() => {
     const query = new URLSearchParams(window.location.search).get('theme')
-    if (query === 'light' || query === 'dark' || query === 'system') return query
-    const stored = localStorage.getItem('o365-theme') as ThemeMode | null
-    return stored ?? 'system'
+    if (isThemeMode(query)) return query
+    const stored = safeStorageGet('o365-theme')
+    return isThemeMode(stored) ? stored : 'system'
   })
   const [resolved, setResolved] = useState<'light' | 'dark'>(() => resolve(mode))
 
@@ -29,7 +34,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const next = resolve(mode)
     setResolved(next)
     document.documentElement.dataset.theme = next
-    localStorage.setItem('o365-theme', mode)
+    safeStorageSet('o365-theme', mode)
     const media = window.matchMedia('(prefers-color-scheme: dark)')
     const onChange = () => {
       if (mode === 'system') {

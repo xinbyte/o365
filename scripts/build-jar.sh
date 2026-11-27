@@ -19,7 +19,7 @@ cp -a dist "$ROOT/src/main/resources/static/app"
 
 echo "构建后端 jar ..."
 cd "$ROOT"
-mvn -B -DskipTests package
+mvn -B package
 
 echo "完成:"
 ls -lh target/o365-*.jar

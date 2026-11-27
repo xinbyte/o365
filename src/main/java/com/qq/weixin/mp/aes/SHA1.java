@@ -8,6 +8,7 @@
 
 package com.qq.weixin.mp.aes;
 
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Arrays;
 
@@ -40,7 +41,7 @@ class SHA1 {
 			String str = sb.toString();
 			// SHA1签名生成
 			MessageDigest md = MessageDigest.getInstance("SHA-1");
-			md.update(str.getBytes());
+			md.update(str.getBytes(StandardCharsets.UTF_8));
 			byte[] digest = md.digest();
 
 			StringBuffer hexstr = new StringBuffer();
@@ -54,7 +55,7 @@ class SHA1 {
 			}
 			return hexstr.toString();
 		} catch (Exception e) {
-			e.printStackTrace();
+			// suppressed stack trace
 			throw new AesException(AesException.ComputeSignatureError);
 		}
 	}

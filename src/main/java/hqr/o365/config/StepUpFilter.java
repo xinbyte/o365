@@ -25,6 +25,11 @@ public class StepUpFilter extends OncePerRequestFilter {
     private static final Pattern TENANT_CREATE = Pattern.compile("^/api/v1/tenants$");
     private static final Pattern TENANT_IMPORT = Pattern.compile("^/api/v1/tenants/import/v1$");
     private static final Pattern TENANT_UPDATE = Pattern.compile("^/api/v1/tenants/\\d+$");
+    private static final Pattern TENANT_LIFECYCLE = Pattern.compile("^/api/v1/tenants/\\d+/(archive|unarchive|activate)$");
+    private static final Pattern TENANT_LICENSE_SCOPE = Pattern.compile("^/api/v1/tenants/\\d+/license-scope$");
+    private static final Pattern INVITATION_CREATE = Pattern.compile("^/api/v1/tenants/\\d+/invitations$");
+    private static final Pattern INVITATION_DELETE = Pattern.compile("^/api/v1/tenants/\\d+/invitations/[^/]+$");
+    private static final Pattern INVITATION_DIRECT_DELETE = Pattern.compile("^/api/v1/invitations/[^/]+$");
     private static final Pattern APP_SECRET_WRITE = Pattern.compile("^/api/v1/tenants/\\d+/applications/.*/(add-secret|rotate-secret)$");
     private static final Pattern APP_CREATE = Pattern.compile("^/api/v1/tenants/\\d+/applications$");
     private static final Pattern APP_DELETE = Pattern.compile("^/api/v1/tenants/\\d+/applications/.*$");
@@ -53,15 +58,17 @@ public class StepUpFilter extends OncePerRequestFilter {
 
     private boolean requiresStepUp(HttpServletRequest request) {
         String method = request.getMethod();
-        String uri = request.getRequestURI();
-        while (uri.length() > 1 && uri.endsWith("/")) {
-            uri = uri.substring(0, uri.length() - 1);
-        }
+        String uri = normalizedPath(request);
         if (!uri.startsWith("/api/v1/")) return false;
         if ("POST".equals(method) && TENANT_CREATE.matcher(uri).matches()) return true;
         if ("POST".equals(method) && TENANT_IMPORT.matcher(uri).matches()) return true;
         if ("PATCH".equals(method) && TENANT_UPDATE.matcher(uri).matches()) return true;
         if ("DELETE".equals(method) && TENANT_UPDATE.matcher(uri).matches()) return true;
+        if ("POST".equals(method) && TENANT_LIFECYCLE.matcher(uri).matches()) return true;
+        if ("PATCH".equals(method) && TENANT_LICENSE_SCOPE.matcher(uri).matches()) return true;
+        if ("POST".equals(method) && INVITATION_CREATE.matcher(uri).matches()) return true;
+        if ("DELETE".equals(method) && INVITATION_DELETE.matcher(uri).matches()) return true;
+        if ("DELETE".equals(method) && INVITATION_DIRECT_DELETE.matcher(uri).matches()) return true;
         if ("POST".equals(method) && APP_SECRET_WRITE.matcher(uri).matches()) return true;
         if ("POST".equals(method) && APP_CREATE.matcher(uri).matches()) return true;
         if ("DELETE".equals(method) && APP_DELETE.matcher(uri).matches()) return true;
@@ -77,6 +84,26 @@ public class StepUpFilter extends OncePerRequestFilter {
         if ("POST".equals(method) && JOB_SUBMIT.matcher(uri).matches()) return true;
         if ("POST".equals(method) && JOB_RETRY.matcher(uri).matches()) return true;
         return false;
+    }
+
+    private String normalizedPath(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        if (uri == null) return "";
+        String contextPath = request.getContextPath();
+        if (contextPath != null && !contextPath.isEmpty() && uri.startsWith(contextPath)) {
+            uri = uri.substring(contextPath.length());
+        }
+        int semicolon = uri.indexOf(';');
+        if (semicolon >= 0) {
+            uri = uri.substring(0, semicolon);
+        }
+        while (uri.contains("//")) {
+            uri = uri.replace("//", "/");
+        }
+        while (uri.length() > 1 && uri.endsWith("/")) {
+            uri = uri.substring(0, uri.length() - 1);
+        }
+        return uri;
     }
 
     private boolean stepUpValid(HttpServletRequest request) {
