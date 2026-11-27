@@ -14,7 +14,7 @@ export function safeStorageSet(key: string, value: string): void {
   }
 }
 
-function escapeCsvCell(value: unknown): string {
+export function escapeCsvCell(value: unknown): string {
   const raw = value === null || value === undefined ? '' : String(value)
   const trimmed = raw.trimStart()
   const needsPrefix =
