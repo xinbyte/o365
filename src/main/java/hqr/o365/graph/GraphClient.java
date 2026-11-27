@@ -47,7 +47,7 @@ public class GraphClient {
     @Value("${graph.base-url:https://graph.microsoft.com/v1.0}")
     private String graphBaseUrl;
 
-    @Value("${UA:O365Admin/2.0.0}")
+    @Value("${UA:O365Admin/2.0.1}")
     private String userAgent;
 
     public JsonNode get(TaOfficeInfo tenant, String path, Map<String, String> query, boolean consistency) {

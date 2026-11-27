@@ -1,5 +1,28 @@
 # Changelog
 
+## 2.0.1 - 2026-11-27
+
+### Changed
+
+- Bumped the application, frontend, container build, and Graph user-agent
+  version metadata to `2.0.1`.
+- Hardened same-origin and step-up filters, WeChat callback replay protection,
+  rate limiting, and frontend session/vault error handling.
+- Added bounded fan-out for Graph usage and directory queries, pagination
+  truncation metadata, and a bound for the Cloudflare zone cache.
+- Added missing snapshot and notification-read indexes, and cleaned up
+  ThreadLocal Graph tokens and legacy logging.
+
+### Fixed
+
+- Fixed the `/overview/usage` thread-pool starvation/deadlock with four or more
+  active tenants.
+- Fixed report replacement so a token failure no longer deletes the previous
+  report.
+- Fixed business-level 401 responses incorrectly expiring the session.
+- Fixed the admin-email overwrite when editing a tenant, the last-active-tenant
+  archive case, and `*.onmicrosoft.com` new-user UPNs.
+
 ## 2.0.0 - 2026-11-22
 
 ### Added
