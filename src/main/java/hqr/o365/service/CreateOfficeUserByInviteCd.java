@@ -1,22 +1,16 @@
 package hqr.o365.service;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
-import org.springframework.web.client.RestTemplate;
-import org.springframework.web.client.HttpClientErrorException.BadRequest;
-
-import com.alibaba.fastjson2.JSON;
 
 import hqr.o365.config.SecretCryptoService;
 import hqr.o365.config.VaultLockedException;
@@ -25,18 +19,22 @@ import hqr.o365.dao.TaOfficeInfoRepo;
 import hqr.o365.domain.OfficeUser;
 import hqr.o365.domain.TaInviteInfo;
 import hqr.o365.domain.TaOfficeInfo;
+import hqr.o365.graph.GraphClient;
 import hqr.o365.graph.GraphException;
 import hqr.o365.graph.GraphInputValidator;
+import hqr.o365.graph.GraphTokenService;
 
 @Service
 public class CreateOfficeUserByInviteCd {
-	private final RestTemplate restTemplate = RestTemplateFactory.create(null);
 
 	@Autowired
 	private TaOfficeInfoRepo repo;
 
 	@Autowired
-	private ValidateAppInfo vai;
+	private GraphTokenService graphTokenService;
+
+	@Autowired
+	private GraphClient graphClient;
 
 	@Autowired
 	private TaInviteInfoRepo tii;
@@ -46,9 +44,6 @@ public class CreateOfficeUserByInviteCd {
 
 	@Autowired
 	private SecretCryptoService crypto;
-
-	@Value("${UA}")
-	private String ua;
 
 	@CacheEvict(value = { "cacheOfficeUser", "cacheInviteInfo", "cacheOfficeUserSearch" }, allEntries = true)
 	public String createCommonUser(String mailNickname, String displayName, String inviteCd, String password) {
@@ -116,13 +111,19 @@ public class CreateOfficeUserByInviteCd {
 					}
 				}
 			}
+			if (ta.getTenantId() == null || ta.getTenantId().trim().isEmpty()
+					|| ta.getAppId() == null || ta.getAppId().trim().isEmpty()
+					|| ta.getSecretId() == null || ta.getSecretId().trim().isEmpty()) {
+				return fail(tiiDo, "无效的全局");
+			}
+			GraphInputValidator.validateTenantId(ta.getTenantId());
 		} catch (GraphException ex) {
 			return fail(tiiDo, "邀请码配置无效，请联系管理员");
 		}
 
 		String accessToken;
 		try {
-			accessToken = vai.fetchAccessToken(ta.getTenantId(), ta.getAppId(), ta.getSecretId());
+			accessToken = graphTokenService.getToken(ta);
 		} catch (VaultLockedException ex) {
 			// No claim has been made yet, so the invite remains reusable.
 			throw ex;
@@ -148,40 +149,27 @@ public class CreateOfficeUserByInviteCd {
 			ou.getPasswordProfile().setPassword(password);
 			ou.getPasswordProfile().setForceChangePasswordNextSignIn(true);
 			ou.setUsageLocation(goi.getUsageLocation(accessToken));
-			String createUserJson = JSON.toJSONString(ou);
 
-			String endpoint = "https://graph.microsoft.com/v1.0/users";
-			HttpHeaders headers = new HttpHeaders();
-			headers.set(HttpHeaders.USER_AGENT, ua);
-			headers.add("Authorization", "Bearer " + accessToken);
-			headers.setContentType(MediaType.APPLICATION_JSON);
-			HttpEntity<String> requestEntity = new HttpEntity<String>(createUserJson, headers);
 			try {
-				ResponseEntity<String> response = restTemplate.postForEntity(endpoint, requestEntity, String.class);
-				if (response.getStatusCodeValue() != 201) {
-					return fail(tiiDo, "创建用户出错");
-				}
-				Thread.sleep(500);
-			} catch (BadRequest ex) {
-				String responseBody = ex.getResponseBodyAsString();
-				if (responseBody != null && responseBody.indexOf("same value") >= 0) {
+				graphClient.post(ta, "/users", ou);
+			} catch (GraphException ex) {
+				String responseBody = ex.getMessage();
+				if (ex.getStatus() == 400 && responseBody != null && responseBody.indexOf("same value") >= 0) {
 					return failReusable(tiiDo, "此前缀已存在，请选择一个另外的前缀");
 				}
 				return fail(tiiDo, "创建用户出错");
 			}
 
 			for (String licenseId : licenseIds) {
-				String licenseJson = "{\"addLicenses\": [{\"disabledPlans\": [],\"skuId\": \""
-						+ licenseId + "\"}],\"removeLicenses\": []}";
-				endpoint = "https://graph.microsoft.com/v1.0/users/" + safeUpn + "/assignLicense";
-
-				HttpHeaders licenseHeaders = new HttpHeaders();
-				licenseHeaders.set(HttpHeaders.USER_AGENT, ua);
-				licenseHeaders.add("Authorization", "Bearer " + accessToken);
-				licenseHeaders.setContentType(MediaType.APPLICATION_JSON);
-				HttpEntity<String> licenseRequest = new HttpEntity<String>(licenseJson, licenseHeaders);
-				ResponseEntity<String> licenseResponse = restTemplate.postForEntity(endpoint, licenseRequest, String.class);
-				if (licenseResponse.getStatusCodeValue() != 200) {
+				Map<String, Object> licenseItem = new LinkedHashMap<String, Object>();
+				licenseItem.put("disabledPlans", Collections.emptyList());
+				licenseItem.put("skuId", licenseId);
+				Map<String, Object> payload = new LinkedHashMap<String, Object>();
+				payload.put("addLicenses", Collections.singletonList(licenseItem));
+				payload.put("removeLicenses", Collections.emptyList());
+				try {
+					graphClient.post(ta, "/users/" + safeUpn + "/assignLicense", payload);
+				} catch (GraphException ex) {
 					return fail(tiiDo, "分配订阅时出错");
 				}
 			}
