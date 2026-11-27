@@ -2,7 +2,9 @@
 set -euo pipefail
 
 IMAGE="${IMAGE:-xinb/o365:2.1.0}"
-PLATFORMS="${PLATFORMS:-linux/amd64,linux/arm64}"
+# The current Alpine runtime base is amd64-only; override PLATFORMS after
+# switching the base image to one that publishes an arm64 manifest.
+PLATFORMS="${PLATFORMS:-linux/amd64}"
 PUSH="${PUSH:-false}"
 TAG="${IMAGE##*:}"
 if [ "$TAG" = "$IMAGE" ]; then
