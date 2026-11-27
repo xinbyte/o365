@@ -85,6 +85,7 @@ public class ScanAppStatusServiceForOne {
 			Optional<TaOfficeInfo> one =  toi.findById(seqNo);
 			if(one.isPresent()) {
 				TaOfficeInfo tt = one.get();
+				try {
 				// Verify token before mutating existing report rows
 				if (!vai.checkAndGet(tt.getTenantId(), tt.getAppId(), tt.getSecretId())) {
 					throw new GraphException(401, "TENANT_TOKEN_FAILED",
@@ -231,6 +232,9 @@ public class ScanAppStatusServiceForOne {
 					taAppRpt.setRptDt(new Date());
 					replaceTenantReport(tt.getTenantId(), taAppRpt);
 					
+				}
+				} finally {
+					vai.setAccessToken(null);
 				}
 			}
 		}

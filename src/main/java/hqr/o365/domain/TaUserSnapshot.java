@@ -3,8 +3,13 @@ package hqr.o365.domain;
 import java.util.Date;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
+import jakarta.persistence.Table;
 
 @Entity
+@Table(indexes = {
+        @Index(name = "idx_ta_user_snapshot_tenant_name", columnList = "tenantId,displayName")
+})
 public class TaUserSnapshot {
     @Id
     private String snapshotId;

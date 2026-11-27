@@ -1,5 +1,8 @@
 package hqr.o365.service;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,6 +29,7 @@ import hqr.o365.domain.TaMasterCd;
 
 @Service
 public class GetOrganizationInfo {
+    private static final Logger log = LoggerFactory.getLogger(GetOrganizationInfo.class);
 	
 	private RestTemplate restTemplate = RestTemplateFactory.create(null);
 	
@@ -66,11 +70,11 @@ public class GetOrganizationInfo {
 					location = jb.getString("countryLetterCode");
 				}
 				catch (Exception e) {
-					System.out.println("Fail to get usagelocation, use US as default");
+					log.warn("Failed to get usageLocation; falling back to US");
 				}
 			}
 		}
-		System.out.println("Final location is "+location);
+		log.debug("Resolved tenant usageLocation: {}", location);
 		return location;
 	}
 	

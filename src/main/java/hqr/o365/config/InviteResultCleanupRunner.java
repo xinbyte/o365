@@ -1,5 +1,8 @@
 package hqr.o365.config;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.Ordered;
@@ -18,6 +21,7 @@ import hqr.o365.domain.TaOfficeInfo;
 @Component
 @Order(Ordered.LOWEST_PRECEDENCE)
 public class InviteResultCleanupRunner implements CommandLineRunner {
+    private static final Logger log = LoggerFactory.getLogger(InviteResultCleanupRunner.class);
 
     @Autowired
     private TaInviteInfoRepo inviteRepo;
@@ -37,7 +41,7 @@ public class InviteResultCleanupRunner implements CommandLineRunner {
             }
         }
         if (cleaned > 0) {
-            System.out.println("Removed legacy plaintext passwords from " + cleaned + " invitation row(s)");
+            log.info("Removed legacy plaintext passwords from {} invitation row(s)", cleaned);
         }
         int tenants = 0;
         for (TaOfficeInfo tenant : tenantRepo.findAll()) {
@@ -48,7 +52,7 @@ public class InviteResultCleanupRunner implements CommandLineRunner {
             }
         }
         if (tenants > 0) {
-            System.out.println("Cleared legacy tenant password field from " + tenants + " tenant row(s)");
+            log.info("Cleared legacy tenant password field from {} tenant row(s)", tenants);
         }
     }
 }

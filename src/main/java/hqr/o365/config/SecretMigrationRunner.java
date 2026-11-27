@@ -1,5 +1,8 @@
 package hqr.o365.config;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -16,6 +19,7 @@ import hqr.o365.domain.TaOfficeInfo;
  */
 @Component
 public class SecretMigrationRunner {
+    private static final Logger log = LoggerFactory.getLogger(SecretMigrationRunner.class);
 
     @Autowired
     private TaOfficeInfoRepo tenantRepo;
@@ -91,8 +95,7 @@ public class SecretMigrationRunner {
             }
         }
         if (migratedSettings > 0 || migratedTenants > 0 || migratedReports > 0) {
-            System.out.println("Encrypted legacy secrets with envelope DEK: settings=" + migratedSettings
-                    + ", tenants=" + migratedTenants + ", reports=" + migratedReports);
+            log.info("Encrypted legacy secrets with envelope DEK: settings={}, tenants={}, reports={}", migratedSettings, migratedTenants, migratedReports);
         }
     }
 }

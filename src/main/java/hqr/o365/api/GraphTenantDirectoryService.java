@@ -1,5 +1,8 @@
 package hqr.o365.api;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
@@ -51,6 +54,7 @@ import hqr.o365.graph.GraphTokenService;
 
 @Service
 public class GraphTenantDirectoryService implements TenantDirectoryService {
+    private static final Logger log = LoggerFactory.getLogger(GraphTenantDirectoryService.class);
 
     @Autowired private TaOfficeInfoRepo tenantRepo;
     @Autowired private TaMasterCdRepo masterRepo;
@@ -768,7 +772,7 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
                 OffsetDateTime parsed = OffsetDateTime.parse(end);
                 if (latest == null || parsed.isAfter(latest)) latest = parsed;
             } catch (Exception ex) {
-                System.out.println("Unable to parse secret endDateTime " + end);
+                log.warn("Unable to parse secret endDateTime {}", end);
             }
         }
         if (latest == null) return new SecretInfo(true, -1, null);
