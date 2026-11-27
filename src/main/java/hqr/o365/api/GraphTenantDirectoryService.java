@@ -451,7 +451,8 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         TaOfficeInfo tenant = tenant(seqNo);
         Map<String, String> query = new LinkedHashMap<String, String>();
         query.put("$select", "capabilityStatus,skuId,skuPartNumber,consumedUnits,prepaidUnits");
-        List<JsonNode> skus = graph.getAllPages(tenant, "/subscribedSkus", query, false, 20);
+        GraphClient.PageResult skuPages = graph.getAllPagesResult(tenant, "/subscribedSkus", query, false, 20);
+        List<JsonNode> skus = skuPages.getItems();
         List<Map<String, Object>> rows = new ArrayList<Map<String, Object>>();
         for (JsonNode sku : skus) {
             String skuId = sku.path("skuId").asText();
@@ -478,6 +479,7 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         }
         Map<String, Object> meta = new LinkedHashMap<String, Object>();
         meta.put("total", rows.size());
+        meta.put("truncated", skuPages.isTruncated());
         return envelope(rows, meta);
     }
 
@@ -512,7 +514,8 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         TaOfficeInfo tenant = tenant(seqNo);
         Map<String, String> query = new LinkedHashMap<String, String>();
         query.put("$select", "id,isVerified,isDefault,authenticationType");
-        List<JsonNode> domainList = graph.getAllPages(tenant, "/domains", query, false, 20);
+        GraphClient.PageResult domainPages = graph.getAllPagesResult(tenant, "/domains", query, false, 20);
+        List<JsonNode> domainList = domainPages.getItems();
         List<CompletableFuture<Map<String, Object>>> domainFutures = new ArrayList<CompletableFuture<Map<String, Object>>>(domainList.size());
         for (JsonNode domain : domainList) {
             domainFutures.add(CompletableFuture.supplyAsync(() -> {
@@ -535,6 +538,7 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         }
         Map<String, Object> meta = new LinkedHashMap<String, Object>();
         meta.put("total", rows.size());
+        meta.put("truncated", domainPages.isTruncated());
         return envelope(rows, meta);
     }
 
@@ -804,7 +808,8 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         TaOfficeInfo tenant = tenant(seqNo);
         Map<String, String> query = new LinkedHashMap<String, String>();
         query.put("$select", "id,appId,displayName,passwordCredentials,requiredResourceAccess,createdDateTime");
-        List<JsonNode> apps = graph.getAllPages(tenant, "/applications", query, false, 20);
+        GraphClient.PageResult appPages = graph.getAllPagesResult(tenant, "/applications", query, false, 20);
+        List<JsonNode> apps = appPages.getItems();
         Map<String, JsonNode> sharedResourcePrincipals = new ConcurrentHashMap<String, JsonNode>();
         List<CompletableFuture<Map<String, Object>>> appFutures = new ArrayList<CompletableFuture<Map<String, Object>>>();
         for (JsonNode app : apps) {
@@ -836,6 +841,7 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
                 dto.put("grantedPermissions", permission.get("granted"));
                 dto.put("missing", permission.get("missing"));
                 dto.put("permissionsKnown", permission.get("known"));
+                dto.put("permissionsTruncated", permission.get("truncated"));
                 dto.put("permissionCheckError", permission.get("error"));
                 dto.put("lastValidated", null);
                 dto.put("configuredApp", configured);
@@ -843,11 +849,17 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
             }, fanoutPool));
         }
         List<Map<String, Object>> rows = new ArrayList<Map<String, Object>>(appFutures.size());
+        boolean anyTruncated = appPages.isTruncated();
         for (CompletableFuture<Map<String, Object>> f : appFutures) {
-            rows.add(f.join());
+            Map<String, Object> row = f.join();
+            if (Boolean.TRUE.equals(row.get("permissionsTruncated"))) {
+                anyTruncated = true;
+            }
+            rows.add(row);
         }
         Map<String, Object> meta = new LinkedHashMap<String, Object>();
         meta.put("total", rows.size());
+        meta.put("truncated", anyTruncated);
         return envelope(rows, meta);
     }
 
@@ -855,6 +867,7 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         int required = 0;
         int granted = 0;
         boolean known = true;
+        boolean truncated = false;
         String error = "";
         try {
             String appId = app.path("appId").asText();
@@ -867,7 +880,9 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
                 Set<String> appRoleGrants = new HashSet<String>();
                 Map<String, String> assignmentQuery = new LinkedHashMap<String, String>();
                 assignmentQuery.put("$select", "resourceId,appRoleId");
-                List<JsonNode> assignments = graph.getAllPages(tenant, "/servicePrincipals/" + appSpId + "/appRoleAssignments", assignmentQuery, false, 20);
+                GraphClient.PageResult assignmentPages = graph.getAllPagesResult(tenant, "/servicePrincipals/" + appSpId + "/appRoleAssignments", assignmentQuery, false, 20);
+                if (assignmentPages.isTruncated()) truncated = true;
+                List<JsonNode> assignments = assignmentPages.getItems();
                 for (JsonNode assignment : assignments) {
                     appRoleGrants.add(assignment.path("resourceId").asText() + "|" + assignment.path("appRoleId").asText());
                 }
@@ -878,7 +893,9 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
                     Map<String, String> grantQuery = new LinkedHashMap<String, String>();
                     grantQuery.put("$filter", "clientId eq '" + appSpId + "'");
                     grantQuery.put("$select", "resourceId,scope");
-                    List<JsonNode> grants = graph.getAllPages(tenant, "/oauth2PermissionGrants", grantQuery, false, 20);
+                    GraphClient.PageResult grantPages = graph.getAllPagesResult(tenant, "/oauth2PermissionGrants", grantQuery, false, 20);
+                    if (grantPages.isTruncated()) truncated = true;
+                    List<JsonNode> grants = grantPages.getItems();
                     for (JsonNode grant : grants) {
                         String resourceId = grant.path("resourceId").asText();
                         for (String scope : grant.path("scope").asText("").split(" ")) {
@@ -938,6 +955,7 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
         summary.put("granted", granted);
         summary.put("missing", Math.max(0, required - granted));
         summary.put("known", known);
+        summary.put("truncated", truncated);
         summary.put("error", error);
         return summary;
     }

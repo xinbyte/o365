@@ -735,9 +735,6 @@ public class ApiController {
         if (username.isEmpty() || password.isEmpty()) {
             throw new GraphException(400, "INVALID_PLATFORM_USER", "username and password are required");
         }
-        if (!ApiAuthController.isStrongPassword(password)) {
-            throw new GraphException(400, "WEAK_PASSWORD", "Password must be at least 12 characters, or at least 8 characters with 3 character types");
-        }
         if (userRepo.findByUserId(username) != null) {
             throw new GraphException(400, "PLATFORM_USER_EXISTS", "Platform user already exists");
         }
@@ -781,9 +778,6 @@ public class ApiController {
         }
         String newPassword = body.containsKey("password") ? string(body.get("password")) : "";
         if (!newPassword.isEmpty()) {
-            if (!ApiAuthController.isStrongPassword(newPassword)) {
-                throw new GraphException(400, "WEAK_PASSWORD", "Password must be at least 12 characters, or at least 8 characters with 3 character types");
-            }
             user.setPasswd(passwordEncoder.encode(newPassword));
         }
         if ("ADMIN".equals(role)) {

@@ -210,11 +210,4 @@ class SecurityHardeningTest {
         assertFalse(limiter.allow("flood:overflow", 5, 60_000L));
     }
 
-    @Test
-    void passwordPolicyEnforcesMinimumComplexity() {
-        assertFalse(ApiAuthController.isStrongPassword("123456"));
-        assertFalse(ApiAuthController.isStrongPassword("abcdefgh"));
-        assertTrue(ApiAuthController.isStrongPassword("Admin#2026"));
-        assertTrue(ApiAuthController.isStrongPassword("correcthorsebatterystaple"));
-    }
 }

@@ -37,7 +37,7 @@ services:
       # Native TLS: "18443:8443"
       # Bind to all interfaces for direct LAN access. Restrict the host firewall
       # when the port should only be reachable from a local reverse proxy.
-      - "127.0.0.1:18081:9527"
+      - "18081:9527"
     restart: unless-stopped
     mem_limit: 1g
     cpus: 2.0

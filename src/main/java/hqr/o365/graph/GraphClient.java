@@ -59,8 +59,26 @@ public class GraphClient {
         return exchange(tenant, absoluteUrl, HttpMethod.GET, null, consistency, true);
     }
 
-    public List<JsonNode> getAllPages(TaOfficeInfo tenant, String path, Map<String, String> query,
-                                      boolean consistency, int maxPages) {
+    public static final class PageResult {
+        private final List<JsonNode> items;
+        private final boolean truncated;
+
+        public PageResult(List<JsonNode> items, boolean truncated) {
+            this.items = items;
+            this.truncated = truncated;
+        }
+
+        public List<JsonNode> getItems() {
+            return items;
+        }
+
+        public boolean isTruncated() {
+            return truncated;
+        }
+    }
+
+    public PageResult getAllPagesResult(TaOfficeInfo tenant, String path, Map<String, String> query,
+                                        boolean consistency, int maxPages) {
         List<JsonNode> items = new ArrayList<JsonNode>();
         String nextUrl = buildUrl(path, query);
         int page = 0;
@@ -76,7 +94,13 @@ public class GraphClient {
             nextUrl = root.path("@odata.nextLink").asText(null);
             page++;
         }
-        return items;
+        boolean truncated = nextUrl != null && !nextUrl.isEmpty();
+        return new PageResult(items, truncated);
+    }
+
+    public List<JsonNode> getAllPages(TaOfficeInfo tenant, String path, Map<String, String> query,
+                                      boolean consistency, int maxPages) {
+        return getAllPagesResult(tenant, path, query, consistency, maxPages).getItems();
     }
 
     public String getText(TaOfficeInfo tenant, String path, Map<String, String> query) {

@@ -68,7 +68,13 @@ async function errorCode(response: Response): Promise<string | undefined> {
 }
 
 function isAuthEndpoint(path: string): boolean {
-  return path.startsWith('/auth/login') || path.startsWith('/auth/setup') || path.startsWith('/auth/step-up')
+  return path.startsWith('/auth/login')
+    || path.startsWith('/auth/setup')
+    || path.startsWith('/auth/step-up')
+}
+
+function isSessionExpiredCode(code?: string): boolean {
+  return !code || code === 'UNAUTHORIZED' || code === 'SESSION_INVALID'
 }
 
 async function parseResponse<T>(path: string, response: Response): Promise<T> {
@@ -84,7 +90,7 @@ async function parseResponse<T>(path: string, response: Response): Promise<T> {
   }
   if (!response.ok) {
     const code = body?.error?.code
-    if (response.status === 401 && !isAuthEndpoint(path)) {
+    if (response.status === 401 && !isAuthEndpoint(path) && isSessionExpiredCode(code)) {
       window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT))
     }
     if (response.status === 423 || code === 'VAULT_LOCKED') {

@@ -17,6 +17,8 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.ClientHttpResponse;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.client.HttpClientErrorException.BadRequest;
 import org.springframework.web.client.HttpClientErrorException.NotFound;
@@ -60,6 +62,9 @@ public class ScanAppStatusServiceForOne {
 
 	@Autowired
 	private SecretCryptoService crypto;
+
+	@Autowired(required = false)
+	private PlatformTransactionManager transactionManager;
 	
 	@Value("${UA}")
     private String ua;
@@ -76,15 +81,16 @@ public class ScanAppStatusServiceForOne {
 			Optional<TaOfficeInfo> one =  toi.findById(seqNo);
 			if(one.isPresent()) {
 				TaOfficeInfo tt = one.get();
-				//delete all the tenantid before inserting
-				tar.deleteByTenantId(tt.getTenantId());
-				
-				TaAppRpt rptEnti = new TaAppRpt();
-				rptEnti.setTenantId(tt.getTenantId());
-				rptEnti.setAppId(tt.getAppId());
-				rptEnti.setSecretId(tt.getSecretId());
-				rptEnti.setRemarks(tt.getRemarks());
-				TaAppRpt taAppRpt = tar.saveAndFlush(rptEnti);
+				// Verify token before mutating existing report rows
+				if (!vai.checkAndGet(tt.getTenantId(), tt.getAppId(), tt.getSecretId())) {
+					throw new GraphException(401, "TENANT_TOKEN_FAILED",
+							"Unable to obtain a Microsoft Graph token for tenant " + tt.getSeqNo());
+				}
+				TaAppRpt taAppRpt = new TaAppRpt();
+				taAppRpt.setTenantId(tt.getTenantId());
+				taAppRpt.setAppId(tt.getAppId());
+				taAppRpt.setSecretId(tt.getSecretId());
+				taAppRpt.setRemarks(tt.getRemarks());
 				
 				//get all the info from ta_app_rpt and scan it
 				String roleId = "62e90394-69f5-4237-9190-012177145e10";
@@ -92,10 +98,6 @@ public class ScanAppStatusServiceForOne {
 				if(opt.isPresent()) {
 					TaMasterCd cd = opt.get();
 					roleId = cd.getCd();
-				}
-				if (!vai.checkAndGet(taAppRpt.getTenantId(), taAppRpt.getAppId(), taAppRpt.getSecretId())) {
-					throw new GraphException(401, "TENANT_TOKEN_FAILED",
-							"Unable to obtain a Microsoft Graph token for tenant " + tt.getSeqNo());
 				}
 				String accessToken = vai.getAccessToken();
 				if(!"".equals(accessToken)) {
@@ -219,7 +221,7 @@ public class ScanAppStatusServiceForOne {
 					System.out.println("SPO for "+taAppRpt.getTenantId()+ " is "+taAppRpt.getSpo());
 					
 					taAppRpt.setRptDt(new Date());
-					tar.saveAndFlush(taAppRpt);
+					replaceTenantReport(tt.getTenantId(), taAppRpt);
 					
 				}
 			}
@@ -328,4 +330,16 @@ public class ScanAppStatusServiceForOne {
 		}
 	}
 	
+
+	private void replaceTenantReport(String tenantId, TaAppRpt nextReport) {
+		if (transactionManager != null) {
+			new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+				tar.deleteByTenantId(tenantId);
+				tar.saveAndFlush(nextReport);
+			});
+		} else {
+			tar.deleteByTenantId(tenantId);
+			tar.saveAndFlush(nextReport);
+		}
+	}
 }

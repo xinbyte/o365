@@ -65,35 +65,41 @@ public class GraphUsageReportService {
     }
 
     public Map<String, Object> summary(int seqNo) {
-        TaOfficeInfo tenant = tenant(seqNo);
-        String cacheKey = tenant.getTenantId() == null ? String.valueOf(seqNo) : tenant.getTenantId();
+        return summaryAsync(tenant(seqNo)).join();
+    }
+
+    private CompletableFuture<Map<String, Object>> summaryAsync(TaOfficeInfo tenant) {
+        String cacheKey = tenant.getTenantId() == null ? String.valueOf(tenant.getSeqNo()) : tenant.getTenantId();
         long now = System.currentTimeMillis();
         CachedUsage cached = usageCache.get(cacheKey);
         if (cached != null && cached.expiresAt > now) {
-            return Collections.singletonMap("data", cached.data);
+            return CompletableFuture.completedFuture(Collections.singletonMap("data", cached.data));
         }
         CompletableFuture<Map<String, Object>> fMail = CompletableFuture.supplyAsync(() -> safely(() -> mailbox(tenant)), reportPool);
         CompletableFuture<Map<String, Object>> fOd = CompletableFuture.supplyAsync(() -> safely(() -> oneDrive(tenant)), reportPool);
         CompletableFuture<Map<String, Object>> fSp = CompletableFuture.supplyAsync(() -> safely(() -> sharePoint(tenant)), reportPool);
-        Map<String, Object> mailbox = fMail.join();
-        Map<String, Object> oneDrive = fOd.join();
-        Map<String, Object> sharePoint = fSp.join();
-        Map<String, Object> data = new LinkedHashMap<String, Object>();
-        data.put("scope", "tenant");
-        data.put("mailbox", mailbox);
-        data.put("oneDrive", oneDrive);
-        data.put("sharePoint", sharePoint);
-        boolean anyAvailable = Boolean.TRUE.equals(mailbox.get("available"))
-                || Boolean.TRUE.equals(oneDrive.get("available"))
-                || Boolean.TRUE.equals(sharePoint.get("available"));
-        if (anyAvailable) {
-            if (usageCache.size() >= 512) {
-                usageCache.entrySet().removeIf(e -> e.getValue().expiresAt <= now);
-                if (usageCache.size() >= 512) usageCache.clear();
+        return CompletableFuture.allOf(fMail, fOd, fSp).thenApply(ignored -> {
+            Map<String, Object> mailbox = fMail.join();
+            Map<String, Object> oneDrive = fOd.join();
+            Map<String, Object> sharePoint = fSp.join();
+            Map<String, Object> data = new LinkedHashMap<String, Object>();
+            data.put("scope", "tenant");
+            data.put("mailbox", mailbox);
+            data.put("oneDrive", oneDrive);
+            data.put("sharePoint", sharePoint);
+            boolean anyAvailable = Boolean.TRUE.equals(mailbox.get("available"))
+                    || Boolean.TRUE.equals(oneDrive.get("available"))
+                    || Boolean.TRUE.equals(sharePoint.get("available"));
+            if (anyAvailable) {
+                long cacheNow = System.currentTimeMillis();
+                if (usageCache.size() >= 512) {
+                    usageCache.entrySet().removeIf(e -> e.getValue().expiresAt <= cacheNow);
+                    if (usageCache.size() >= 512) usageCache.clear();
+                }
+                usageCache.put(cacheKey, new CachedUsage(data, cacheNow + CACHE_MILLIS));
             }
-            usageCache.put(cacheKey, new CachedUsage(data, now + CACHE_MILLIS));
-        }
-        return Collections.singletonMap("data", data);
+            return Collections.singletonMap("data", data);
+        });
     }
 
     public Map<String, Object> portfolio() {
@@ -109,8 +115,7 @@ public class GraphUsageReportService {
         UsageAggregate sharePoint = new UsageAggregate("sharePoint");
         List<CompletableFuture<Map<String, Object>>> futures = new ArrayList<CompletableFuture<Map<String, Object>>>(tenants.size());
         for (TaOfficeInfo tenant : tenants) {
-            int seqNo = tenant.getSeqNo();
-            futures.add(CompletableFuture.supplyAsync(() -> summary(seqNo), reportPool));
+            futures.add(summaryAsync(tenant));
         }
         for (CompletableFuture<Map<String, Object>> future : futures) {
             Map<String, Object> result = future.join();

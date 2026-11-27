@@ -93,10 +93,6 @@ public class ApiAuthController {
         if (username.isEmpty() || password == null || password.isEmpty()) {
             return ResponseEntity.badRequest().body(error("INVALID_REQUEST", "username and password are required"));
         }
-        if (!isStrongPassword(password)) {
-            return ResponseEntity.badRequest().body(error("WEAK_PASSWORD",
-                    "Password must be at least 12 characters, or at least 8 characters with 3 character types"));
-        }
         synchronized (setupLock) {
             if (!setupAvailable()) {
                 return ResponseEntity.status(403).body(error("SETUP_CLOSED", "First-time setup is no longer available"));
@@ -168,10 +164,6 @@ public class ApiAuthController {
             return ResponseEntity.badRequest().body(error("INVALID_REQUEST",
                     "currentPassword and newPassword are required"));
         }
-        if (!isStrongPassword(newPassword)) {
-            return ResponseEntity.badRequest().body(error("WEAK_PASSWORD",
-                    "Password must be at least 12 characters, or at least 8 characters with 3 character types"));
-        }
         if (!rateLimitService.allow("change-pwd:" + current.getName(), 5, 5 * 60 * 1000L)) {
             return ResponseEntity.status(429).body(error("RATE_LIMITED", "Too many password change attempts. Try again later."));
         }
@@ -237,28 +229,6 @@ public class ApiAuthController {
         return Collections.singletonMap("data", Collections.singletonMap("ok", true));
     }
 
-    public static boolean isStrongPassword(String password) {
-        if (password == null || password.length() < 8) {
-            return false;
-        }
-        if (password.length() >= 12) {
-            return true;
-        }
-        int classes = 0;
-        boolean hasUpper = false, hasLower = false, hasDigit = false, hasOther = false;
-        for (int i = 0; i < password.length(); i++) {
-            char c = password.charAt(i);
-            if (Character.isUpperCase(c)) hasUpper = true;
-            else if (Character.isLowerCase(c)) hasLower = true;
-            else if (Character.isDigit(c)) hasDigit = true;
-            else hasOther = true;
-        }
-        if (hasUpper) classes++;
-        if (hasLower) classes++;
-        if (hasDigit) classes++;
-        if (hasOther) classes++;
-        return classes >= 3;
-    }
 
     private boolean isAdminRole(String role) {
         return role == null || role.trim().isEmpty() || "ADMIN".equalsIgnoreCase(role.trim());

@@ -74,7 +74,6 @@ public class ApiExceptionHandler {
         if (code == null) return false;
         return code.startsWith("INVALID_")
                 || "RATE_LIMITED".equals(code)
-                || "WEAK_PASSWORD".equals(code)
                 || "ADMIN_PASSWORD_REQUIRED".equals(code)
                 || "WX_APPROVER_IDS_REQUIRED".equals(code)
                 || "ROLE_NOT_CONFIGURED".equals(code)
