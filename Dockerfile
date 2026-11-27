@@ -30,7 +30,7 @@ RUN mvn -B package
 #
 FROM eclipse-temurin:17-jre-alpine
 
-ARG VERSION=2.0.1
+ARG VERSION=2.1.0
 LABEL org.opencontainers.image.title="O365 Admin" \
       org.opencontainers.image.description="Self-hosted Microsoft 365 administration panel" \
       org.opencontainers.image.version="$VERSION" \

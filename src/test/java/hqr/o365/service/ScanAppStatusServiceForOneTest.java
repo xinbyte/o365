@@ -20,7 +20,9 @@ import hqr.o365.dao.TaMasterCdRepo;
 import hqr.o365.dao.TaOfficeInfoRepo;
 import hqr.o365.domain.TaAppRpt;
 import hqr.o365.domain.TaOfficeInfo;
+import hqr.o365.graph.GraphClient;
 import hqr.o365.graph.GraphException;
+import hqr.o365.graph.GraphTokenService;
 
 class ScanAppStatusServiceForOneTest {
 
@@ -29,7 +31,8 @@ class ScanAppStatusServiceForOneTest {
         ScanAppStatusServiceForOne service = new ScanAppStatusServiceForOne();
         TaOfficeInfoRepo toi = mock(TaOfficeInfoRepo.class);
         TaAppRptRepo tar = mock(TaAppRptRepo.class);
-        ValidateAppInfo vai = mock(ValidateAppInfo.class);
+        GraphTokenService graphTokenService = mock(GraphTokenService.class);
+        GraphClient graphClient = mock(GraphClient.class);
         TaMasterCdRepo tmc = mock(TaMasterCdRepo.class);
         SecretCryptoService crypto = mock(SecretCryptoService.class);
 
@@ -42,11 +45,12 @@ class ScanAppStatusServiceForOneTest {
 
         when(crypto.isUnlocked()).thenReturn(true);
         when(toi.findById(1)).thenReturn(Optional.of(tenant));
-        when(vai.checkAndGet("t-1", "a-1", "s-1")).thenReturn(false);
+        when(graphTokenService.getToken(tenant)).thenThrow(new GraphException(401, "TENANT_TOKEN_FAILED", "bad secret"));
 
         ReflectionTestUtils.setField(service, "toi", toi);
         ReflectionTestUtils.setField(service, "tar", tar);
-        ReflectionTestUtils.setField(service, "vai", vai);
+        ReflectionTestUtils.setField(service, "graphTokenService", graphTokenService);
+        ReflectionTestUtils.setField(service, "graphClient", graphClient);
         ReflectionTestUtils.setField(service, "tmc", tmc);
         ReflectionTestUtils.setField(service, "crypto", crypto);
 
@@ -55,6 +59,5 @@ class ScanAppStatusServiceForOneTest {
         assertEquals("TENANT_TOKEN_FAILED", ex.getCode());
         verify(tar, never()).deleteByTenantId(anyString());
         verify(tar, never()).saveAndFlush(any(TaAppRpt.class));
-        verify(vai).setAccessToken(null);
     }
 }

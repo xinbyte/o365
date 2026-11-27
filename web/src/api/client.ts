@@ -29,22 +29,24 @@ interface StepUpWaiter {
 
 const stepUpWaiters = new Set<StepUpWaiter>()
 
-window.addEventListener(STEP_UP_COMPLETED_EVENT, () => {
-  for (const waiter of stepUpWaiters) waiter.resolve()
-  stepUpWaiters.clear()
-})
-window.addEventListener(STEP_UP_CANCELLED_EVENT, () => {
-  for (const waiter of stepUpWaiters) {
-    waiter.reject(new ApiError(403, 'Re-authentication canceled', 'STEP_UP_CANCELLED'))
-  }
-  stepUpWaiters.clear()
-})
-window.addEventListener(AUTH_EXPIRED_EVENT, () => {
-  for (const waiter of stepUpWaiters) {
-    waiter.reject(new ApiError(401, 'Session expired', 'SESSION_INVALID'))
-  }
-  stepUpWaiters.clear()
-})
+if (typeof window !== 'undefined') {
+  window.addEventListener(STEP_UP_COMPLETED_EVENT, () => {
+    for (const waiter of stepUpWaiters) waiter.resolve()
+    stepUpWaiters.clear()
+  })
+  window.addEventListener(STEP_UP_CANCELLED_EVENT, () => {
+    for (const waiter of stepUpWaiters) {
+      waiter.reject(new ApiError(403, 'Re-authentication canceled', 'STEP_UP_CANCELLED'))
+    }
+    stepUpWaiters.clear()
+  })
+  window.addEventListener(AUTH_EXPIRED_EVENT, () => {
+    for (const waiter of stepUpWaiters) {
+      waiter.reject(new ApiError(401, 'Session expired', 'SESSION_INVALID'))
+    }
+    stepUpWaiters.clear()
+  })
+}
 
 export function requestStepUp() {
   window.dispatchEvent(new CustomEvent(STEP_UP_EVENT))
