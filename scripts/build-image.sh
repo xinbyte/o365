@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-IMAGE="${IMAGE:-xinb/o365:2.0.0}"
+IMAGE="${IMAGE:-xinb/o365:2.1.0}"
 PLATFORMS="${PLATFORMS:-linux/amd64,linux/arm64}"
 PUSH="${PUSH:-false}"
 TAG="${IMAGE##*:}"
 if [ "$TAG" = "$IMAGE" ]; then
-  TAG="2.0.0"
+  TAG="2.1.0"
 fi
 
 if [ "$PUSH" = "true" ]; then

@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.1.0 - 2026-11-27
+
+### Added
+
+- Spring Boot integration tests covering authentication, setup/password change,
+  step-up, RBAC, interrupted jobs, and vault-locked invitation redemption.
+- Vitest frontend tests for API error semantics and safe CSV/storage helpers.
+- Flyway versioned schema migrations with an idempotent V2 upgrade path for
+  pre-archive 2.0.x databases, including missing tables, columns, and indexes.
+- Shared Graph HTTP/token stack for invitation user creation and tenant health
+  scans, with redirect handling, bounded retries, and consistent error mapping.
+
+### Changed
+
+- Split the API controllers into tenant/user/domain/application/job,
+  platform/settings, and operations/reporting modules while preserving all
+  `/api/v1/**` routes.
+- Updated version metadata to `2.1.0` across the application, frontend, Docker
+  build, Graph user agent, and UI.
+- Added pagination truncation metadata, bounded caches and fan-out pools, and
+  stricter CI checks for backend and frontend builds.
+
+### Fixed
+
+- Replaced remaining `System.out` logging and cleared ThreadLocal Graph tokens
+  after per-tenant scans.
+- Added missing snapshot/notification indexes and validated existing-database
+  upgrade startup paths.
+
 ## 2.0.1 - 2026-11-27
 
 ### Changed

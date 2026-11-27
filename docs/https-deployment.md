@@ -185,7 +185,7 @@ docker run --rm \
   -e TLS_KEY_STORE=/tls/o365.p12 \
   -e TLS_KEY_STORE_PASSWORD='set-a-strong-password' \
   -e TLS_KEY_ALIAS=o365 \
-  xinb/o365:2.0.0
+  xinb/o365:2.1.0
 ```
 
 访问：
@@ -206,7 +206,7 @@ docker run --rm \
   -e TLS_MODE=self-signed \
   -e TLS_CN=o365.local \
   -e TLS_KEY_STORE_PASSWORD='set-a-strong-password' \
-  xinb/o365:2.0.0
+  xinb/o365:2.1.0
 ```
 
 首次启动会在 `/data/tls/o365.p12` 生成自签证书并持久化。容器重建后复用同一证书。

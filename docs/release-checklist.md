@@ -1,6 +1,6 @@
 # 发布与回滚检查
 
-> 版本：`2.0.0`
+> 版本：`2.1.0`
 >
 > 适用范围：源码发布、Docker 镜像发布、自托管升级
 
@@ -16,7 +16,7 @@ npm audit --omit=dev
 
 cd ..
 mvn -B verify
-docker build -t xinb/o365:2.0.0 .
+docker build -t xinb/o365:2.1.0 .
 docker compose -f deploy/docker-compose.yml config
 ```
 
@@ -52,7 +52,7 @@ docker compose -f deploy/docker-compose.yml config
 
 ## 4. 镜像发布
 
-- 使用不可变版本 tag，例如 `2.0.0`；不要只发布 `latest`。
+- 使用不可变版本 tag，例如 `2.1.0`；不要只发布 `latest`。
 - 记录镜像 digest。
 - 在干净主机上验证：
 
