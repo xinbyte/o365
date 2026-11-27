@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Optional;
 
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.annotation.CacheEvict;
@@ -45,6 +47,8 @@ import hqr.o365.service.ValidateAppInfo;
 
 @Service
 public class ScanAppStatusServiceForOne {
+
+	private static final Logger log = LoggerFactory.getLogger(ScanAppStatusServiceForOne.class);
 	
 	private RestTemplate restTemplate = RestTemplateFactory.create(null);
 
@@ -114,10 +118,11 @@ public class ScanAppStatusServiceForOne {
 						if(response.getStatusCodeValue()==200) {
 							String totalAdmin = response.getBody();
 							taAppRpt.setTotalGlobalAdmin(totalAdmin);
-							System.out.println("Total Global admin for "+taAppRpt.getTenantId()+ " is "+totalAdmin);
+							log.debug("Total Global admin for {} is {}", taAppRpt.getTenantId(), totalAdmin);
 						}
 					}
 					catch (Exception e) {
+						log.warn("Failed to query tenant metric for {}: {}", taAppRpt.getTenantId(), e.getMessage());
 					}
 					
 					//get active admin
@@ -133,12 +138,13 @@ public class ScanAppStatusServiceForOne {
 						if(response2.getStatusCodeValue()==200) {
 							String activeAdmin = response2.getBody();
 							taAppRpt.setEnableGlobalAdmin(activeAdmin);
-							System.out.println("Total active admin for "+taAppRpt.getTenantId()+ " is "+activeAdmin);
+							log.debug("Total active admin for {} is {}", taAppRpt.getTenantId(), activeAdmin);
 						}
 						else {
 						}
 					}
 					catch (Exception e) {
+						log.warn("Failed to query tenant metric for {}: {}", taAppRpt.getTenantId(), e.getMessage());
 					}
 					
 					//get inactive admin
@@ -154,10 +160,11 @@ public class ScanAppStatusServiceForOne {
 						if(response3.getStatusCodeValue()==200) {
 							String inActiveAdmin = response3.getBody();
 							taAppRpt.setDisableGloablAdmin(inActiveAdmin);
-							System.out.println("Total inactive admin for "+taAppRpt.getTenantId()+ " is "+inActiveAdmin);
+							log.debug("Total inactive admin for {} is {}", taAppRpt.getTenantId(), inActiveAdmin);
 						}
 					}
 					catch (Exception e) {
+						log.warn("Failed to query tenant metric for {}: {}", taAppRpt.getTenantId(), e.getMessage());
 					}
 					
 					//get total user
@@ -173,10 +180,11 @@ public class ScanAppStatusServiceForOne {
 						if(response4.getStatusCodeValue()==200) {
 							String totalUser = response4.getBody();
 							taAppRpt.setTotalUser(totalUser);
-							System.out.println("Total user for "+taAppRpt.getTenantId()+ " is "+totalUser);
+							log.debug("Total user for {} is {}", taAppRpt.getTenantId(), totalUser);
 						}
 					}
 					catch (Exception e) {
+						log.warn("Failed to query tenant metric for {}: {}", taAppRpt.getTenantId(), e.getMessage());
 					}
 					
 					//check spo
@@ -206,7 +214,7 @@ public class ScanAppStatusServiceForOne {
 						}
 					}
 					catch (Exception e) {
-						System.out.println("Error code:"+e.toString());
+						log.warn("SharePoint status check failed for tenant {}: {}", taAppRpt.getTenantId(), e.getMessage());
 						if(e instanceof BadRequest) {
 							taAppRpt.setSpo("无SPO订阅");
 						}
@@ -218,7 +226,7 @@ public class ScanAppStatusServiceForOne {
 						}
 					}
 					
-					System.out.println("SPO for "+taAppRpt.getTenantId()+ " is "+taAppRpt.getSpo());
+					log.debug("SPO for {} is {}", taAppRpt.getTenantId(), taAppRpt.getSpo());
 					
 					taAppRpt.setRptDt(new Date());
 					replaceTenantReport(tt.getTenantId(), taAppRpt);
@@ -266,6 +274,7 @@ public class ScanAppStatusServiceForOne {
 			}
 		}
 		catch (Exception e) {
+			log.warn("Failed to sample users for SPO check on tenant {}: {}", taAppRpt.getTenantId(), e.getMessage());
 		}
 		
 		//200 -> has SPO license and init the OD

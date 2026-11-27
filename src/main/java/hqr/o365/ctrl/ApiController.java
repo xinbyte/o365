@@ -1088,7 +1088,7 @@ public class ApiController {
             row.put("title", "Operation failed: " + event.getAction());
             row.put("detail", event.getDetail());
             row.put("tenantId", event.getTenantId());
-            row.put("tenant", tenantNames.getOrDefault(event.getTenantId() == null ? "" : event.getTenantId(), "—"));
+            row.put("tenant", resolveTenantName(event.getTenantId(), tenantNames));
             row.put("time", event.getCreatedAt());
             row.put("href", "/operations");
             row.put("read", readIds.contains(id));
@@ -1103,7 +1103,7 @@ public class ApiController {
             row.put("title", "Job " + job.getStatus().toLowerCase() + ": " + job.getType());
             row.put("detail", job.getResult());
             row.put("tenantId", job.getTenantId());
-            row.put("tenant", tenantNames.getOrDefault(job.getTenantId() == null ? "" : job.getTenantId(), "—"));
+            row.put("tenant", resolveTenantName(job.getTenantId(), tenantNames));
             row.put("time", job.getFinishedAt() == null ? job.getCreatedAt() : job.getFinishedAt());
             row.put("href", "/operations");
             row.put("read", readIds.contains(id));
@@ -1482,7 +1482,7 @@ public class ApiController {
         Map<String, Object> row = new LinkedHashMap<String, Object>();
         row.put("id", String.valueOf(event.getId()));
         row.put("tenantId", event.getTenantId());
-        row.put("tenant", tenantNames.getOrDefault(event.getTenantId() == null ? "" : event.getTenantId(), "—"));
+        row.put("tenant", resolveTenantName(event.getTenantId(), tenantNames));
         row.put("actor", event.getActor());
         row.put("action", event.getAction());
         row.put("target", event.getTarget());
@@ -1496,9 +1496,18 @@ public class ApiController {
         Map<String, String> map = new LinkedHashMap<String, String>();
         for (TaOfficeInfo t : tenantRepo.findAll()) {
             String name = t.getRemarks();
-            map.put(String.valueOf(t.getSeqNo()), name == null || name.isEmpty() ? "Tenant " + t.getSeqNo() : name);
+            String resolved = name == null || name.isEmpty() ? "Tenant " + t.getSeqNo() : name;
+            map.put(String.valueOf(t.getSeqNo()), resolved);
+            if (t.getTenantId() != null && !t.getTenantId().isEmpty()) {
+                map.putIfAbsent(t.getTenantId(), resolved);
+            }
         }
         return map;
+    }
+
+    private String resolveTenantName(String tenantId, Map<String, String> tenantNames) {
+        if (tenantId == null || tenantId.isEmpty()) return "—";
+        return tenantNames.getOrDefault(tenantId, tenantId);
     }
 
     private String tenantName(String tenantId) {
