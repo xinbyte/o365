@@ -314,7 +314,7 @@ export default function AppShell() {
           <div className="env-row">
             <span className="env-dot" /> Production
             <span className={`env-source ${source === 'backend' ? 'env-live' : 'env-mock'}`}>{source === 'mock' ? 'MOCK' : 'API'}</span>
-            <span className="env-version">v2.0.0</span>
+            <span className="env-version">v2.0.1</span>
           </div>
           <div className="sidebar-user">
             <Avatar initials={(user?.username ?? '?').slice(0, 2).toUpperCase()} color="#5C2D91" size="sm" />
