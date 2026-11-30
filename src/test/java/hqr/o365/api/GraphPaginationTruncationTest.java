@@ -30,7 +30,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import hqr.o365.config.SecretCryptoService;
 import hqr.o365.dao.TaMasterCdRepo;
 import hqr.o365.dao.TaOfficeInfoRepo;
 import hqr.o365.domain.TaOfficeInfo;
@@ -94,9 +93,7 @@ class GraphPaginationTruncationTest {
         ReflectionTestUtils.setField(svc, "tenantRepo", tenantRepo);
         ReflectionTestUtils.setField(svc, "masterRepo", masterRepo);
         ReflectionTestUtils.setField(svc, "graph", graph);
-        SecretCryptoService crypto = mock(SecretCryptoService.class);
-        when(crypto.decrypt(any())).thenReturn("");
-        ReflectionTestUtils.setField(svc, "crypto", crypto);
+        ReflectionTestUtils.setField(svc, "cloudflareInspector", new CloudflareDomainInspector());
 
         try {
             Map<String, Object> domainsRes = svc.domains(1);
@@ -113,43 +110,34 @@ class GraphPaginationTruncationTest {
 
     @Test
     void cloudflareCacheEnforcesCapacityBound() {
-        GraphTenantDirectoryService svc = new GraphTenantDirectoryService();
-        try {
-            long now = System.currentTimeMillis();
-            for (int i = 0; i < 600; i++) {
-                svc.cacheCloudflareZone("zone-" + i + ".example", now + 300_000L, now);
-            }
-            @SuppressWarnings("unchecked")
-            Map<String, Long> cache = (Map<String, Long>) ReflectionTestUtils.getField(svc, "cloudflareCache");
-            assertTrue(cache.size() <= 512, "cloudflareCache exceeded max size: " + cache.size());
-        } finally {
-            svc.shutdown();
+        CloudflareDomainInspector inspector = new CloudflareDomainInspector();
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < 600; i++) {
+            inspector.cacheZone("zone-" + i + ".example", now + 300_000L, now);
         }
+        assertTrue(inspector.cacheSize() <= 512, "cloudflareCache exceeded max size: " + inspector.cacheSize());
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     void cloudflareCacheEnforcesCapacityBoundConcurrently() {
-        GraphTenantDirectoryService svc = new GraphTenantDirectoryService();
+        CloudflareDomainInspector inspector = new CloudflareDomainInspector();
         ExecutorService pool = Executors.newFixedThreadPool(8);
         try {
-            Map<String, Long> cache = (Map<String, Long>) ReflectionTestUtils.getField(svc, "cloudflareCache");
             long now = System.currentTimeMillis();
             List<CompletableFuture<Void>> futures = new ArrayList<CompletableFuture<Void>>();
             for (int t = 0; t < 8; t++) {
                 final int threadId = t;
                 futures.add(CompletableFuture.runAsync(() -> {
                     for (int i = 0; i < 200; i++) {
-                        svc.cacheCloudflareZone("t" + threadId + "-z" + i + ".example", now + 300_000L, now);
-                        assertTrue(cache.size() <= 512, "Exceeded cap under concurrency: " + cache.size());
+                        inspector.cacheZone("t" + threadId + "-z" + i + ".example", now + 300_000L, now);
+                        assertTrue(inspector.cacheSize() <= 512, "Exceeded cap under concurrency: " + inspector.cacheSize());
                     }
                 }, pool));
             }
             CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
-            assertTrue(cache.size() <= 512, "Final size exceeded cap: " + cache.size());
+            assertTrue(inspector.cacheSize() <= 512, "Final size exceeded cap: " + inspector.cacheSize());
         } finally {
             pool.shutdownNow();
-            svc.shutdown();
         }
     }
 }

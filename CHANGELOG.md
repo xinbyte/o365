@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.1.1 - 2026-11-30
+
+### Backend Cleanup & Modularization
+- Removed unused legacy `ValidateAppInfo` service.
+- Migrated `GetOrganizationInfo` onto the unified `GraphClient` and Jackson `JsonNode`, completing 100% Graph API routing through `GraphClient`.
+- Replaced all remaining `com.alibaba.fastjson2` usages (`TenantAdminService`, `GraphTenantDirectoryService`, `SendLoginMsgToWx`, `GetOrganizationInfo`) with Spring Boot's built-in Jackson `ObjectMapper` and removed the `fastjson2` dependency from `pom.xml`.
+- Extracted `CloudflareDomainInspector` and `GraphApplicationService` out of `GraphTenantDirectoryService` (reducing it from 1,496 to 1,134 lines) and made user-delete retry delay configurable for fast testing.
+
+### Frontend Modularization & Tests
+- Split `web/src/lib/i18n.tsx` dictionary into `web/src/lib/i18n-zh.ts`.
+- Split `web/src/pages/ResourcePages.tsx` into dedicated `LicensingPage.tsx`, `DomainsPage.tsx`, `ApplicationsPage.tsx`, and `InvitationsPage.tsx` modules (with barrel re-exports preserved).
+- Extracted `UserDrawer.tsx` and `CreateUserModal.tsx` out of `web/src/pages/UsersPage.tsx`.
+- Added backend unit tests (`GetOrganizationInfoTest`, `TenantAdminServiceTest`, `GraphApplicationServiceTest`) and frontend Vitest suites (`i18n.test.ts`, `format.test.ts`).
+
 ## 2.1.0 - 2026-11-27
 
 ### Added
