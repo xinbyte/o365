@@ -4,6 +4,7 @@ import App from './App'
 import './styles/tokens.css'
 import './styles/global.css'
 import './styles/app.css'
+import './styles/polish.css'
 
 try {
   const stored = localStorage.getItem('o365-theme')

@@ -8,7 +8,10 @@
 - Replaced all remaining `com.alibaba.fastjson2` usages (`TenantAdminService`, `GraphTenantDirectoryService`, `SendLoginMsgToWx`, `GetOrganizationInfo`) with Spring Boot's built-in Jackson `ObjectMapper` and removed the `fastjson2` dependency from `pom.xml`.
 - Extracted `CloudflareDomainInspector` and `GraphApplicationService` out of `GraphTenantDirectoryService` (reducing it from 1,496 to 1,134 lines) and made user-delete retry delay configurable for fast testing.
 
-### Frontend Modularization & Tests
+### Frontend UI/UX Overhaul, Modularization & Tests
+- Upgraded the visual design system (`tokens.css` + `polish.css`): refined Fluent 2 / obsidian light-dark color hierarchy, modern rounded radii (`6px` / `12px` / `16px`), soft layered shadows, frosted-glass topbar and modal/drawer backdrops, tactile button/input focus rings, KPI hover polish, and a reusable `Skeleton` loading primitive.
+- Upgraded `AppShell` ergonomics: full keyboard navigation (`↑`/`↓`/`Enter`) and quick actions (theme, language, sidebar) in the `⌘K` command palette, click-outside + `Escape` dismissal for tenant switcher and notifications, persisted sidebar collapse state, desktop topbar breadcrumb pill, and `v2.1.1` footer badge.
+- Removed unused `web/src/pages/ResourcePages.tsx` barrel and enabled independent route-level Vite chunks in `App.tsx`.
 - Split `web/src/lib/i18n.tsx` dictionary into `web/src/lib/i18n-zh.ts`.
 - Split `web/src/pages/ResourcePages.tsx` into dedicated `LicensingPage.tsx`, `DomainsPage.tsx`, `ApplicationsPage.tsx`, and `InvitationsPage.tsx` modules (with barrel re-exports preserved).
 - Extracted `UserDrawer.tsx` and `CreateUserModal.tsx` out of `web/src/pages/UsersPage.tsx`.
