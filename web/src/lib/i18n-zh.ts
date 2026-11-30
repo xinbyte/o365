@@ -994,4 +994,19 @@ export const zh: Record<string, string> = {
   'Loading usage…': '正在加载用量…',
   'Portfolio report': '组合报告',
   'Rows per page': '每页行数',
+
+  // 2.1.1 UI audit & Liquid Glass theme
+  'Search pages, tenants, and quick actions...': '搜索页面、租户或快捷操作…',
+  'Toggle sidebar': '折叠 / 展开侧边栏',
+  'Interface (中文 / EN)': '界面语言（中文 / EN）',
+  'Layout': '布局',
+  'No matching tenants.': '未找到匹配的租户。',
+  'Tenant overview': '租户概览',
+  'Surface style': '界面材质',
+  'Classic': '标准质感',
+  'Appearance (Light / Dark)': '外观（浅色 / 深色）',
+  'Mica': '云母',
+  'Toggle Mica surface': '切换云母毛玻璃材质',
+  'Surface style (Classic / Mica)': '界面材质（标准 / 云母）',
+  'Standard or Fluent Mica frosted surface': '在标准质感与 Fluent 云母毛玻璃材质间切换（支持亮/暗双模式）',
 }

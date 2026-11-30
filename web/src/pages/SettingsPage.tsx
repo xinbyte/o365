@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Bell, Cloud, KeyRound, Monitor, Moon, Palette, RotateCcw, ShieldCheck, SlidersHorizontal, Sun, TriangleAlert, Webhook } from 'lucide-react'
-import { useTheme, type ThemeMode } from '../lib/theme'
+import { useTheme, type SurfaceStyle, type ThemeMode } from '../lib/theme'
 import { useLanguage, type Lang } from '../lib/i18n'
 import { useSettings } from '../lib/data'
 import { useAuth } from '../lib/auth'
@@ -16,7 +16,7 @@ const themes: Array<{ id: ThemeMode; label: string; description: string; icon: t
 ]
 
 export default function SettingsPage() {
-  const { mode, setMode } = useTheme()
+  const { mode, setMode, surface, setSurface } = useTheme()
   const { lang, setLang } = useLanguage()
   const { settings, loading, error: settingsError, save, reset } = useSettings()
   const { role, can } = useAuth()
@@ -116,6 +116,13 @@ export default function SettingsPage() {
               )
             })}
           </div>
+          <div className="setting-row">
+            <div><strong>Surface style</strong><span>Standard or Fluent Mica frosted surface</span></div>
+            <select className="select select-compact" value={surface} onChange={(event) => setSurface(event.target.value as SurfaceStyle)}>
+              <option value="classic">Classic</option>
+              <option value="mica">Mica</option>
+            </select>
+          </div>
           <div className="setting-row"><div><strong>Language</strong><span>UI language and report labels</span></div><select className="select select-compact" value={lang} onChange={(event) => setLang(event.target.value as Lang)}><option value="zh">简体中文</option><option value="en">English</option></select></div>
         </Card>
 
@@ -171,7 +178,7 @@ export default function SettingsPage() {
           </div>
           <div className="danger-zone-row">
             <div><strong>Reset preferences</strong><p>Theme and language are stored locally in this browser.</p></div>
-            <button className="btn btn-secondary btn-sm" onClick={() => { setMode('system'); setLang('zh') }}><RotateCcw size={14} /> Reset preferences</button>
+            <button className="btn btn-secondary btn-sm" onClick={() => { setMode('system'); setSurface('classic'); setLang('zh') }}><RotateCcw size={14} /> Reset preferences</button>
           </div>
         </Card>
       </div>

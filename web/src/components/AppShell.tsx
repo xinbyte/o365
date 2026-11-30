@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronsUpDown,
   Command,
+  Layers,
   FileText,
   Languages,
   LogOut,
@@ -201,12 +202,14 @@ function CommandPalette({
   open,
   onClose,
   onToggleTheme,
+  onToggleSurface,
   onToggleLang,
   onToggleSidebar,
 }: {
   open: boolean
   onClose: () => void
   onToggleTheme: () => void
+  onToggleSurface: () => void
   onToggleLang: () => void
   onToggleSidebar: () => void
 }) {
@@ -239,11 +242,12 @@ function CommandPalette({
     }))
     const actions: CommandEntry[] = [
       { id: 'action-theme', label: 'Toggle theme', hint: 'Appearance (Light / Dark)', kind: 'Action', action: onToggleTheme },
+      { id: 'action-mica', label: 'Toggle Mica surface', hint: 'Surface style (Classic / Mica)', kind: 'Action', action: onToggleSurface },
       { id: 'action-lang', label: 'Switch language', hint: 'Interface (中文 / EN)', kind: 'Action', action: onToggleLang },
       { id: 'action-sidebar', label: 'Toggle sidebar', hint: 'Layout', kind: 'Action', action: onToggleSidebar },
     ]
     return [...pages, ...tenantEntries, ...actions]
-  }, [current.id, tenants, onToggleTheme, onToggleLang, onToggleSidebar])
+  }, [current.id, tenants, onToggleTheme, onToggleSurface, onToggleLang, onToggleSidebar])
 
   const results = useMemo(() => filterCommandEntries(entries, query, 12), [entries, query])
 
@@ -322,7 +326,7 @@ function CommandPalette({
 
 export default function AppShell() {
   const { current } = useTenant()
-  const { resolved, toggle } = useTheme()
+  const { resolved, toggle, surface, toggleSurface } = useTheme()
   const { lang, toggle: toggleLang } = useLanguage()
   const { source } = useData()
   const { items: notifications, unread, refresh: refreshNotifications, markRead, markAll } = useNotifications()
@@ -394,6 +398,8 @@ export default function AppShell() {
 
   return (
     <div className={classNames('app', collapsed && 'app-collapsed')}>
+
+
       <aside className={classNames('sidebar', mobileOpen && 'sidebar-mobile-open')}>
         <div className="sidebar-brand">
           <div className="brand-mark"><BrandGlyph size={20} /></div>
@@ -530,6 +536,16 @@ export default function AppShell() {
               <Languages size={16} />
               <span>{lang === 'zh' ? 'EN' : '中'}</span>
             </button>
+            <button
+              className={classNames('icon-btn surface-toggle-btn', surface === 'mica' && 'surface-toggle-active')}
+              onClick={toggleSurface}
+              aria-label="Toggle Mica surface"
+              aria-pressed={surface === 'mica'}
+              title="Toggle Mica surface"
+            >
+              <Layers size={15} />
+              <span>Mica</span>
+            </button>
             <button className="icon-btn" onClick={toggle} aria-label="Toggle theme" title="Toggle theme">
               {resolved === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
             </button>
@@ -546,6 +562,7 @@ export default function AppShell() {
         open={commandOpen}
         onClose={() => setCommandOpen(false)}
         onToggleTheme={toggle}
+        onToggleSurface={toggleSurface}
         onToggleLang={toggleLang}
         onToggleSidebar={toggleSidebar}
       />

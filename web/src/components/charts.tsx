@@ -66,12 +66,12 @@ export function LicenseTrendChart({ data = licenseTrend }: { data?: Array<{ mont
       <AreaChart data={data} margin={{ top: 8, right: 8, left: -18, bottom: 0 }}>
         <defs>
           <linearGradient id="assigned" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#0F6CBD" stopOpacity={0.26} />
-            <stop offset="100%" stopColor="#0F6CBD" stopOpacity={0.02} />
+            <stop offset="0%" stopColor="var(--brand)" stopOpacity={0.26} />
+            <stop offset="100%" stopColor="var(--brand)" stopOpacity={0.02} />
           </linearGradient>
           <linearGradient id="available" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#54B054" stopOpacity={0.18} />
-            <stop offset="100%" stopColor="#54B054" stopOpacity={0.02} />
+            <stop offset="0%" stopColor="var(--success)" stopOpacity={0.18} />
+            <stop offset="100%" stopColor="var(--success)" stopOpacity={0.02} />
           </linearGradient>
         </defs>
         <CartesianGrid strokeDasharray="3 3" stroke={grid} vertical={false} />
@@ -79,8 +79,8 @@ export function LicenseTrendChart({ data = licenseTrend }: { data?: Array<{ mont
         <YAxis tick={axis} axisLine={false} tickLine={false} tickFormatter={(v) => `${Math.round(Number(v) / 1000)}k`} />
         <Tooltip content={<ChartTooltip />} />
         <Legend iconType="circle" wrapperStyle={{ fontSize: 12, color: 'var(--text-secondary)' }} />
-        <Area type="monotone" dataKey="assigned" name="Assigned" stroke="#0F6CBD" strokeWidth={2} fill="url(#assigned)" isAnimationActive={false} />
-        <Area type="monotone" dataKey="available" name="Available" stroke="#54B054" strokeWidth={2} fill="url(#available)" isAnimationActive={false} />
+        <Area type="monotone" dataKey="assigned" name="Assigned" stroke="var(--brand)" strokeWidth={2} fill="url(#assigned)" isAnimationActive={false} />
+        <Area type="monotone" dataKey="available" name="Available" stroke="var(--success)" strokeWidth={2} fill="url(#available)" isAnimationActive={false} />
       </AreaChart>
     </ResponsiveContainer>
   )
@@ -102,7 +102,7 @@ export function UserGrowthChart({ data = userGrowth }: { data?: Array<{ month: s
         <Tooltip content={<ChartTooltip />} />
         <Legend iconType="circle" wrapperStyle={{ fontSize: 12, color: 'var(--text-secondary)' }} />
         <Area type="monotone" dataKey="active" name="Active" stroke="#8764B8" strokeWidth={2} fill="url(#active)" isAnimationActive={false} />
-        <Area type="monotone" dataKey="disabled" name="Disabled" stroke="#8A8886" strokeWidth={2} fill="transparent" isAnimationActive={false} />
+        <Area type="monotone" dataKey="disabled" name="Disabled" stroke="var(--text-3)" strokeWidth={2} fill="transparent" isAnimationActive={false} />
       </AreaChart>
     </ResponsiveContainer>
   )
@@ -116,7 +116,7 @@ export function ExchangeChart() {
         <XAxis dataKey="day" tick={axis} axisLine={false} tickLine={false} interval={1} />
         <YAxis tick={axis} axisLine={false} tickLine={false} tickFormatter={(v) => `${Math.round(Number(v) / 1000)}k`} />
         <Tooltip content={<ChartTooltip />} />
-        <Bar dataKey="active" name="Active users" fill="#0F6CBD" radius={[4, 4, 0, 0]} maxBarSize={22} isAnimationActive={false} />
+        <Bar dataKey="active" name="Active users" fill="var(--brand)" radius={[4, 4, 0, 0]} maxBarSize={22} isAnimationActive={false} />
       </BarChart>
     </ResponsiveContainer>
   )
@@ -148,8 +148,8 @@ export function SkuBarChart({ skus = licenseSkus }: { skus?: LicenseSku[] }) {
         <YAxis type="category" dataKey="name" tick={axis} axisLine={false} tickLine={false} width={92} />
         <Tooltip content={<ChartTooltip />} />
         <Legend iconType="circle" wrapperStyle={{ fontSize: 12, color: 'var(--text-secondary)' }} />
-        <Bar dataKey="assigned" name="Assigned" stackId="a" fill="#0F6CBD" radius={[0, 0, 0, 0]} maxBarSize={18} isAnimationActive={false} />
-        <Bar dataKey="available" name="Available" stackId="a" fill="#D1D1D1" radius={[0, 4, 4, 0]} maxBarSize={18} isAnimationActive={false} />
+        <Bar dataKey="assigned" name="Assigned" stackId="a" fill="var(--brand)" radius={[0, 0, 0, 0]} maxBarSize={18} isAnimationActive={false} />
+        <Bar dataKey="available" name="Available" stackId="a" fill="var(--border-strong)" radius={[0, 4, 4, 0]} maxBarSize={18} isAnimationActive={false} />
       </BarChart>
     </ResponsiveContainer>
   )
@@ -163,8 +163,8 @@ export function LicenseLineChart({ data = licenseTrend }: { data?: Array<{ month
         <XAxis dataKey="month" tick={axis} axisLine={false} tickLine={false} />
         <YAxis tick={axis} axisLine={false} tickLine={false} />
         <Tooltip content={<ChartTooltip />} />
-        <Line type="monotone" dataKey="assigned" name="Assigned" stroke="#0F6CBD" strokeWidth={2.5} dot={false} isAnimationActive={false} />
-        <Line type="monotone" dataKey="available" name="Available" stroke="#107C10" strokeWidth={2.5} dot={false} isAnimationActive={false} />
+        <Line type="monotone" dataKey="assigned" name="Assigned" stroke="var(--brand)" strokeWidth={2.5} dot={false} isAnimationActive={false} />
+        <Line type="monotone" dataKey="available" name="Available" stroke="var(--success)" strokeWidth={2.5} dot={false} isAnimationActive={false} />
       </LineChart>
     </ResponsiveContainer>
   )

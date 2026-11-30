@@ -10,6 +10,8 @@ try {
   const stored = localStorage.getItem('o365-theme')
   const system = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
   document.documentElement.dataset.theme = stored === 'system' || !stored ? system : stored
+  const storedSurface = localStorage.getItem('o365-surface')
+  document.documentElement.dataset.surface = storedSurface === 'mica' ? 'mica' : 'classic'
 } catch {
   // Theme is optional; ignore storage/privacy-mode failures.
 }

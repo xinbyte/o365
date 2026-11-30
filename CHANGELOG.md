@@ -11,6 +11,8 @@
 ### Frontend UI/UX Overhaul, Modularization & Tests
 - Upgraded the visual design system (`tokens.css` + `polish.css`): refined Fluent 2 / obsidian light-dark color hierarchy, modern rounded radii (`6px` / `12px` / `16px`), soft layered shadows, frosted-glass topbar and modal/drawer backdrops, tactile button/input focus rings, KPI hover polish, and a reusable `Skeleton` loading primitive.
 - Upgraded `AppShell` ergonomics: full keyboard navigation (`↑`/`↓`/`Enter`) and quick actions (theme, language, sidebar) in the `⌘K` command palette, click-outside + `Escape` dismissal for tenant switcher and notifications, persisted sidebar collapse state, desktop topbar breadcrumb pill, and `v2.1.1` footer badge.
+- Added orthogonal **Fluent 2 Mica** frosted surface mode (`Classic` / `Mica`, independent of Light/Dark) with pure neutral base canvas and viewport-synchronized subtle drifting glow inside translucent panels, plus a dedicated topbar toggle and Settings selector.
+- Fixed UI polish audit findings: added missing Chinese i18n keys, switched page entrance animation to opacity-only (preventing fixed modal/drawer offset), harmonized topbar control heights and 1200px breadcrumb breakpoint, migrated chart colors to theme-aware CSS variables, and elevated dark-mode floating overlays.
 - Removed unused `web/src/pages/ResourcePages.tsx` barrel and enabled independent route-level Vite chunks in `App.tsx`.
 - Split `web/src/lib/i18n.tsx` dictionary into `web/src/lib/i18n-zh.ts`.
 - Split `web/src/pages/ResourcePages.tsx` into dedicated `LicensingPage.tsx`, `DomainsPage.tsx`, `ApplicationsPage.tsx`, and `InvitationsPage.tsx` modules (with barrel re-exports preserved).
