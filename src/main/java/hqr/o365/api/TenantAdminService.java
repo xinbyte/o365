@@ -15,9 +15,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONObject;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import hqr.o365.dao.TaAppRptRepo;
 import hqr.o365.dao.TaOfficeInfoRepo;
@@ -31,6 +30,8 @@ import hqr.o365.service.SwitchConfig;
 
 @Service
 public class TenantAdminService {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     @Autowired private TaOfficeInfoRepo tenantRepo;
     @Autowired private TaTenantMetricRepo metricRepo;
@@ -262,21 +263,22 @@ public class TenantAdminService {
         String raw = ex.getMessage() == null ? "" : ex.getMessage();
         String errorCode = "";
         String description = raw;
-        JSONObject object = null;
+        JsonNode object = null;
         try {
-            object = JSON.parseObject(raw);
+            if (!raw.isEmpty()) {
+                object = JSON.readTree(raw);
+            }
         } catch (Exception ignored) {
             // Not a JSON error payload; use the raw message below.
         }
-        if (object != null) {
-            Object nested = object.get("error");
-            if (nested instanceof JSONObject) {
-                JSONObject graphError = (JSONObject) nested;
-                errorCode = graphError.getString("code");
-                description = graphError.getString("message");
+        if (object != null && object.isObject()) {
+            JsonNode nested = object.get("error");
+            if (nested != null && nested.isObject()) {
+                errorCode = nested.path("code").asText("");
+                description = nested.path("message").asText("");
             } else {
-                errorCode = object.getString("error");
-                description = object.getString("error_description");
+                errorCode = object.hasNonNull("error") ? object.get("error").asText("") : "";
+                description = object.hasNonNull("error_description") ? object.get("error_description").asText("") : "";
             }
         }
         if (description == null) description = "";

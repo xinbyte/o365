@@ -35,10 +35,8 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
-import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONArray;
-import com.alibaba.fastjson2.JSONObject;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import hqr.o365.dao.TaMasterCdRepo;
 import hqr.o365.dao.TaOfficeInfoRepo;
@@ -55,6 +53,7 @@ import hqr.o365.graph.GraphTokenService;
 @Service
 public class GraphTenantDirectoryService implements TenantDirectoryService {
     private static final Logger log = LoggerFactory.getLogger(GraphTenantDirectoryService.class);
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     @Autowired private TaOfficeInfoRepo tenantRepo;
     @Autowired private TaMasterCdRepo masterRepo;
@@ -1167,13 +1166,12 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
             HttpEntity<String> request = new HttpEntity<String>("", headers);
             String endpoint = "https://api.cloudflare.com/client/v4/zones?name=" + zone;
             ResponseEntity<String> response = cloudflareRest.exchange(endpoint, HttpMethod.GET, request, String.class);
-            JSONObject body = JSON.parseObject(response.getBody());
-            if (body != null && Boolean.TRUE.equals(body.getBoolean("success"))) {
-                JSONArray result = body.getJSONArray("result");
-                if (result != null) {
-                    for (Object item : result) {
-                        JSONObject object = (JSONObject) item;
-                        if ("active".equalsIgnoreCase(object.getString("status"))) {
+            JsonNode body = response.getBody() == null ? null : JSON.readTree(response.getBody());
+            if (body != null && body.path("success").asBoolean(false)) {
+                JsonNode result = body.path("result");
+                if (result.isArray()) {
+                    for (JsonNode item : result) {
+                        if ("active".equalsIgnoreCase(item.path("status").asText(""))) {
                             cacheCloudflareZone(zone, now + 300000L, now);
                             return true;
                         }
