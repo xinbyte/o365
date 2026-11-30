@@ -9,7 +9,11 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
@@ -34,6 +38,7 @@ import hqr.o365.dao.TaMasterCdRepo;
 import hqr.o365.dao.TaOfficeInfoRepo;
 import hqr.o365.domain.TaOfficeInfo;
 import hqr.o365.graph.GraphClient;
+import hqr.o365.graph.GraphException;
 import hqr.o365.graph.GraphTokenService;
 
 class GraphPaginationTruncationTest {
@@ -138,6 +143,36 @@ class GraphPaginationTruncationTest {
             assertTrue(inspector.cacheSize() <= 512, "Final size exceeded cap: " + inspector.cacheSize());
         } finally {
             pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void deleteUserRetriesOn403UsingConfiguredZeroDelay() {
+        GraphTenantDirectoryService svc = new GraphTenantDirectoryService();
+        TaOfficeInfoRepo tenantRepo = mock(TaOfficeInfoRepo.class);
+        TaMasterCdRepo masterRepo = mock(TaMasterCdRepo.class);
+        GraphClient graph = mock(GraphClient.class);
+        when(masterRepo.findById(anyString())).thenReturn(Optional.empty());
+
+        TaOfficeInfo tenant = new TaOfficeInfo();
+        tenant.setSeqNo(1);
+        tenant.setTenantId("t-1");
+        when(tenantRepo.findById(1)).thenReturn(Optional.of(tenant));
+
+        doThrow(new GraphException(403, "FORBIDDEN", "propagation delay"))
+                .doNothing()
+                .when(graph).delete(tenant, "/users/user-1");
+
+        ReflectionTestUtils.setField(svc, "tenantRepo", tenantRepo);
+        ReflectionTestUtils.setField(svc, "masterRepo", masterRepo);
+        ReflectionTestUtils.setField(svc, "graph", graph);
+        svc.setDeleteUserRetryDelayMs(0L);
+
+        try {
+            svc.deleteUser(1, "user-1");
+            verify(graph, times(2)).delete(tenant, "/users/user-1");
+        } finally {
+            svc.shutdown();
         }
     }
 }

@@ -48,7 +48,7 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
     @Autowired private GraphClient graph;
     @Autowired private TenantMetricHistoryService metricHistory;
     @Autowired(required = false) private CloudflareDomainInspector cloudflareInspector;
-    @Autowired(required = false) private GraphApplicationService applicationService;
+    @Autowired private GraphApplicationService applicationService;
 
     @Value("${graph.base-url:https://graph.microsoft.com/v1.0}")
     private String graphBaseUrl;
@@ -703,9 +703,7 @@ public class GraphTenantDirectoryService implements TenantDirectoryService {
     }
 
     private GraphApplicationService.SecretInfo appSecret(TaOfficeInfo tenant) {
-        return applicationService == null
-                ? new GraphApplicationService.SecretInfo(false, 0, null)
-                : applicationService.appSecret(tenant);
+        return applicationService.appSecret(tenant);
     }
 
     private String roleIdFor(String role) {

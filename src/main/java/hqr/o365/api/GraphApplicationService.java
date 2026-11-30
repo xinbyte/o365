@@ -163,55 +163,54 @@ class GraphApplicationService {
     }
 
     Map<String, Object> createApplication(TaOfficeInfo tenant, Map<String, Object> body) {
-        String displayName = string(body.get("displayName")).trim();
-        if (displayName.isEmpty()) throw new GraphException(400, "INVALID_APP_NAME", "displayName is required");
+        String displayName = string(body == null ? null : body.get("displayName"), "o365-app-" + System.currentTimeMillis());
         Map<String, Object> payload = new LinkedHashMap<String, Object>();
         payload.put("displayName", displayName);
-        String signInAudience = string(body.get("signInAudience")).trim();
-        payload.put("signInAudience", signInAudience.isEmpty() ? "AzureADMyOrg" : signInAudience);
         JsonNode created = graph.post(tenant, "/applications", payload);
-        String objectId = created.path("id").asText();
-        String appId = created.path("appId").asText();
+        String objectId = GraphInputValidator.validateUuid(created.path("id").asText(), "objectId");
+        String appId = GraphInputValidator.validateUuid(created.path("appId").asText(), "appId");
+        Map<String, Object> credential = new LinkedHashMap<String, Object>();
+        credential.put("displayName", "o365-initial-" + System.currentTimeMillis());
+        credential.put("endDateTime", "2099-12-31T06:30:23.9074306Z");
+        Map<String, Object> passwordPayload = new LinkedHashMap<String, Object>();
+        passwordPayload.put("passwordCredential", credential);
+        JsonNode password = graph.post(tenant, "/applications/" + objectId + "/addPassword", passwordPayload);
         Map<String, Object> data = new LinkedHashMap<String, Object>();
-        data.put("id", appId);
         data.put("objectId", objectId);
         data.put("appId", appId);
-        data.put("name", created.path("displayName").asText());
-        if (Boolean.TRUE.equals(body.get("createSecret"))) {
-            Map<String, Object> secret = addSecret(tenant, appId, body);
-            data.put("secret", secret.get("data"));
-        }
+        data.put("displayName", displayName);
+        data.put("keyId", password.path("keyId").asText());
+        data.put("secretText", password.path("secretText").asText());
+        data.put("endDateTime", password.path("endDateTime").asText());
         return Collections.singletonMap("data", data);
     }
 
     void deleteApplication(TaOfficeInfo tenant, String appId) {
-        String objectId = GraphInputValidator.validateUuid(applicationObjectId(tenant, appId), "objectId");
-        graph.delete(tenant, "/applications/" + objectId);
         if (tenant.getAppId() != null && tenant.getAppId().equalsIgnoreCase(appId)) {
-            tokenService.invalidate(tenant);
+            throw new GraphException(400, "CONFIGURED_APP_PROTECTED", "The configured tenant application cannot be deleted");
         }
+        String objectId = applicationObjectId(tenant, appId);
+        String safeObjectId = GraphInputValidator.validatePathSegment(objectId, "objectId");
+        graph.delete(tenant, "/applications/" + safeObjectId);
     }
 
     void deleteApplicationSecret(TaOfficeInfo tenant, String appId, String keyId) {
+        if (tenant.getAppId() != null && tenant.getAppId().equalsIgnoreCase(appId)) {
+            throw new GraphException(400, "CONFIGURED_APP_PROTECTED", "Secrets of the configured tenant application cannot be deleted here");
+        }
         String safeKeyId = GraphInputValidator.validateUuid(keyId, "keyId");
-        String objectId = GraphInputValidator.validateUuid(applicationObjectId(tenant, appId), "objectId");
+        String objectId = applicationObjectId(tenant, appId);
         Map<String, Object> payload = new LinkedHashMap<String, Object>();
         payload.put("keyId", safeKeyId);
-        graph.post(tenant, "/applications/" + objectId + "/removePassword", payload);
-        if (tenant.getAppId() != null && tenant.getAppId().equalsIgnoreCase(appId)) {
-            tokenService.invalidate(tenant);
-        }
+        String safeObjectId = GraphInputValidator.validatePathSegment(objectId, "objectId");
+        graph.post(tenant, "/applications/" + safeObjectId + "/removePassword", payload);
     }
 
     Map<String, Object> addSecret(TaOfficeInfo tenant, String appId, Map<String, Object> body) {
         String objectId = GraphInputValidator.validateUuid(applicationObjectId(tenant, appId), "objectId");
-        String displayName = string(body.get("displayName")).trim();
-        if (displayName.isEmpty()) displayName = "o365-" + System.currentTimeMillis();
-        String endDateTime = string(body.get("endDateTime")).trim();
-        if (endDateTime.isEmpty()) endDateTime = OffsetDateTime.now().plusDays(365).toString();
         Map<String, Object> credential = new LinkedHashMap<String, Object>();
-        credential.put("displayName", displayName);
-        credential.put("endDateTime", endDateTime);
+        credential.put("displayName", string(body == null ? null : body.get("displayName"), "o365-added-" + System.currentTimeMillis()));
+        credential.put("endDateTime", string(body == null ? null : body.get("endDateTime"), "2099-12-31T06:30:23.9074306Z"));
         Map<String, Object> payload = new LinkedHashMap<String, Object>();
         payload.put("passwordCredential", credential);
         JsonNode result = graph.post(tenant, "/applications/" + objectId + "/addPassword", payload);
@@ -219,6 +218,8 @@ class GraphApplicationService {
         data.put("keyId", result.path("keyId").asText());
         data.put("displayName", result.path("displayName").asText());
         data.put("endDateTime", result.path("endDateTime").asText());
+        // This value is returned exactly once to the authenticated operator. It is
+        // never persisted by the o365 backend or written to logs.
         data.put("secretText", result.path("secretText").asText());
         return Collections.singletonMap("data", data);
     }
@@ -369,5 +370,10 @@ class GraphApplicationService {
 
     private String string(Object value) {
         return value == null ? "" : String.valueOf(value);
+    }
+
+    private String string(Object value, String fallback) {
+        String result = string(value).trim();
+        return result.isEmpty() ? fallback : result;
     }
 }
