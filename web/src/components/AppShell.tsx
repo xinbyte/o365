@@ -136,7 +136,7 @@ function TenantSwitcher() {
 
   return (
     <div className="tenant-switcher" ref={containerRef}>
-      <button className="tenant-trigger" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-haspopup="listbox">
+      <button className="tenant-trigger" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-haspopup="dialog">
         <Avatar initials={current.initials} color={current.color} size="sm" />
         <span className="tenant-trigger-copy">
           <strong>{current.name}</strong>
@@ -146,7 +146,7 @@ function TenantSwitcher() {
         <ChevronsUpDown size={14} />
       </button>
       {open ? (
-        <div className="tenant-popover" role="listbox" aria-label="Switch tenant">
+        <div className="tenant-popover" role="dialog" aria-label="Switch tenant">
           <div className="popover-search">
             <Search size={14} />
             <input
@@ -166,7 +166,7 @@ function TenantSwitcher() {
             <span>Tenants</span>
             <span className="mono">{filtered.length}/{tenants.length}</span>
           </div>
-          <div className="tenant-options">
+          <div className="tenant-options" role="listbox" aria-label="Tenants">
             {filtered.map((tenant) => (
               <button
                 key={tenant.id}
@@ -300,6 +300,8 @@ function CommandPalette({
           <input
             autoFocus
             role="combobox"
+            aria-autocomplete="list"
+            aria-haspopup="listbox"
             aria-expanded="true"
             aria-controls="command-palette-list"
             aria-activedescendant={results[activeIndex]?.id}
@@ -376,20 +378,29 @@ export default function AppShell() {
     })
   }
 
+  const closeCommand = () => {
+    setCommandOpen(false)
+    requestAnimationFrame(() => searchTriggerRef.current?.focus())
+  }
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
-        setCommandOpen((value) => !value)
+        if (commandOpen) {
+          closeCommand()
+        } else {
+          setCommandOpen(true)
+        }
       }
       if (event.key === 'Escape') {
-        setCommandOpen(false)
+        if (commandOpen) closeCommand()
         setNotificationsOpen(false)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
+  }, [commandOpen])
 
   useEffect(() => {
     if (!notificationsOpen) return
@@ -586,10 +597,7 @@ export default function AppShell() {
 
       <CommandPalette
         open={commandOpen}
-        onClose={() => {
-          setCommandOpen(false)
-          requestAnimationFrame(() => searchTriggerRef.current?.focus())
-        }}
+        onClose={closeCommand}
         onToggleTheme={toggle}
         onToggleSurface={toggleSurface}
         onToggleLang={toggleLang}
