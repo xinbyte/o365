@@ -16,8 +16,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.UriComponentsBuilder;
 
-import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONObject;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import hqr.o365.config.SecretCryptoService;
 import hqr.o365.dao.TaMasterCdRepo;
@@ -29,6 +29,7 @@ public class SendLoginMsgToWx {
 	private static final Logger log = LoggerFactory.getLogger(SendLoginMsgToWx.class);
 
 	private final RestTemplate restTemplate = RestTemplateFactory.create(null);
+	private final ObjectMapper objectMapper = new ObjectMapper();
 
 	@Autowired
 	private TaMasterCdRepo tmc;
@@ -88,10 +89,10 @@ public class SendLoginMsgToWx {
 			try {
 				ResponseEntity<String> response1 = restTemplate.exchange(
 						endpoint1, HttpMethod.GET, new HttpEntity<String>("", new HttpHeaders()), String.class);
-				JSONObject jo = JSON.parseObject(response1.getBody());
-				String errcode = jo == null || jo.get("errcode") == null ? "" : jo.get("errcode").toString();
+				JsonNode jo = response1.getBody() == null ? null : objectMapper.readTree(response1.getBody());
+				String errcode = jo == null || !jo.hasNonNull("errcode") ? "" : jo.get("errcode").asText("");
 				if ("0".equals(errcode)) {
-					String token = jo.getString("access_token");
+					String token = jo.path("access_token").asText("");
 					String endpoint2 = UriComponentsBuilder.fromHttpUrl("https://qyapi.weixin.qq.com/cgi-bin/message/send")
 							.queryParam("access_token", token)
 							.toUriString();
@@ -122,10 +123,10 @@ public class SendLoginMsgToWx {
 					HttpHeaders headers2 = new HttpHeaders();
 					headers2.setContentType(MediaType.APPLICATION_JSON);
 					ResponseEntity<String> response2 = restTemplate.exchange(
-							endpoint2, HttpMethod.POST, new HttpEntity<String>(JSON.toJSONString(payload), headers2), String.class);
+							endpoint2, HttpMethod.POST, new HttpEntity<String>(objectMapper.writeValueAsString(payload), headers2), String.class);
 
-					JSONObject jo2 = JSON.parseObject(response2.getBody());
-					String errcode2 = jo2 == null || jo2.get("errcode") == null ? "" : jo2.get("errcode").toString();
+					JsonNode jo2 = response2.getBody() == null ? null : objectMapper.readTree(response2.getBody());
+					String errcode2 = jo2 == null || !jo2.hasNonNull("errcode") ? "" : jo2.get("errcode").asText("");
 					if ("0".equals(errcode2)) {
 						status = true;
 					}

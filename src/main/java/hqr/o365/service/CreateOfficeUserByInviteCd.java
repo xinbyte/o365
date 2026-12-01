@@ -148,7 +148,7 @@ public class CreateOfficeUserByInviteCd {
 			ou.setDisplayName(safeDisplayName);
 			ou.getPasswordProfile().setPassword(password);
 			ou.getPasswordProfile().setForceChangePasswordNextSignIn(true);
-			ou.setUsageLocation(goi.getUsageLocation(accessToken));
+			ou.setUsageLocation(goi.getUsageLocation(ta));
 
 			try {
 				graphClient.post(ta, "/users", ou);

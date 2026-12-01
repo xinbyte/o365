@@ -2,23 +2,32 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { safeStorageGet, safeStorageSet } from './safe'
 
 export type ThemeMode = 'light' | 'dark' | 'system'
+export type ResolvedTheme = 'light' | 'dark'
+export type SurfaceStyle = 'classic' | 'mica'
 
 interface ThemeContextValue {
   mode: ThemeMode
-  resolved: 'light' | 'dark'
+  resolved: ResolvedTheme
   setMode: (mode: ThemeMode) => void
   toggle: () => void
+  surface: SurfaceStyle
+  setSurface: (surface: SurfaceStyle) => void
+  toggleSurface: () => void
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null)
 
-function resolve(mode: ThemeMode) {
+function resolve(mode: ThemeMode): ResolvedTheme {
   if (mode !== 'system') return mode
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
 
 function isThemeMode(value: string | null): value is ThemeMode {
   return value === 'light' || value === 'dark' || value === 'system'
+}
+
+function isSurfaceStyle(value: string | null): value is SurfaceStyle {
+  return value === 'classic' || value === 'mica'
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
@@ -28,7 +37,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const stored = safeStorageGet('o365-theme')
     return isThemeMode(stored) ? stored : 'system'
   })
-  const [resolved, setResolved] = useState<'light' | 'dark'>(() => resolve(mode))
+  const [resolved, setResolved] = useState<ResolvedTheme>(() => resolve(mode))
+  const [surface, setSurfaceState] = useState<SurfaceStyle>(() => {
+    const query = new URLSearchParams(window.location.search).get('surface')
+    if (isSurfaceStyle(query)) return query
+    const stored = safeStorageGet('o365-surface')
+    return isSurfaceStyle(stored) ? stored : 'classic'
+  })
 
   useEffect(() => {
     const next = resolve(mode)
@@ -47,12 +62,29 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return () => media.removeEventListener('change', onChange)
   }, [mode])
 
+  useEffect(() => {
+    document.documentElement.dataset.surface = surface
+    safeStorageSet('o365-surface', surface)
+  }, [surface])
+
+  useEffect(() => {
+    const syncVisibility = () => {
+      document.documentElement.dataset.pageHidden = document.hidden ? '1' : '0'
+    }
+    syncVisibility()
+    document.addEventListener('visibilitychange', syncVisibility)
+    return () => document.removeEventListener('visibilitychange', syncVisibility)
+  }, [])
+
   const value = useMemo<ThemeContextValue>(() => ({
     mode,
     resolved,
     setMode: setModeState,
     toggle: () => setModeState(resolved === 'dark' ? 'light' : 'dark'),
-  }), [mode, resolved])
+    surface,
+    setSurface: setSurfaceState,
+    toggleSurface: () => setSurfaceState((prev) => (prev === 'mica' ? 'classic' : 'mica')),
+  }), [mode, resolved, surface])
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
 }

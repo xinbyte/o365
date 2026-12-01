@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.1.1 - 2026-11-30
+
+### Backend Cleanup & Modularization
+- Removed unused legacy `ValidateAppInfo` service.
+- Migrated `GetOrganizationInfo` onto the unified `GraphClient` and Jackson `JsonNode`, completing 100% Graph API routing through `GraphClient`.
+- Replaced all remaining `com.alibaba.fastjson2` usages (`TenantAdminService`, `GraphTenantDirectoryService`, `SendLoginMsgToWx`, `GetOrganizationInfo`) with Spring Boot's built-in Jackson `ObjectMapper` and removed the `fastjson2` dependency from `pom.xml`.
+- Extracted `CloudflareDomainInspector` and `GraphApplicationService` out of `GraphTenantDirectoryService` (reducing it from 1,496 to 1,134 lines) and made user-delete retry delay configurable for fast testing.
+
+### Frontend UI/UX Overhaul, Modularization & Tests
+- Upgraded the visual design system (`tokens.css` + `polish.css`): refined Fluent 2 / obsidian light-dark color hierarchy, modern rounded radii (`6px` / `12px` / `16px`), soft layered shadows, frosted-glass topbar and modal/drawer backdrops, tactile button/input focus rings, and KPI hover polish.
+- Upgraded `AppShell` ergonomics: full keyboard navigation (`↑`/`↓`/`Enter`) and quick actions (theme, language, sidebar) in the `⌘K` command palette, click-outside + `Escape` dismissal for tenant switcher and notifications, persisted sidebar collapse state, desktop topbar breadcrumb pill, and `v2.1.1` footer badge.
+- Added orthogonal **Fluent 2 Mica** frosted surface mode (`Classic` / `Mica`, independent of Light/Dark) with pure neutral base canvas and viewport-synchronized subtle drifting glow inside translucent panels, plus a dedicated topbar toggle and Settings selector.
+- Fixed UI polish audit findings: added missing Chinese i18n keys, switched page entrance animation to opacity-only (preventing fixed modal/drawer offset), harmonized topbar control heights and 1200px breadcrumb breakpoint, migrated chart colors to theme-aware CSS variables, and elevated dark-mode floating overlays.
+- Split `web/src/lib/i18n.tsx` dictionary into `web/src/lib/i18n-zh.ts`.
+- Replaced `web/src/pages/ResourcePages.tsx` with dedicated `LicensingPage.tsx`, `DomainsPage.tsx`, `ApplicationsPage.tsx`, and `InvitationsPage.tsx` modules loaded as independent route-level Vite chunks in `App.tsx`.
+- Extracted `UserDrawer.tsx` and `CreateUserModal.tsx` out of `web/src/pages/UsersPage.tsx`.
+- Added backend unit tests (`GetOrganizationInfoTest`, `TenantAdminServiceTest`, `GraphApplicationServiceTest`) and frontend Vitest suites (`i18n.test.ts`, `format.test.ts`, `navigation.test.ts`).
+
 ## 2.1.0 - 2026-11-27
 
 ### Added

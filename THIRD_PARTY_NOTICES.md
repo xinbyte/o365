@@ -10,7 +10,6 @@ advice; review the upstream licenses before redistributing a modified build.
   embedded — Apache License 2.0.
 - H2 Database Engine — MPL 2.0 or EPL 1.0 (upstream dual license).
 - Hutool — Mulan PSL v2.
-- fastjson2 — Apache License 2.0.
 - Jackson — Apache License 2.0.
 
 ## Frontend

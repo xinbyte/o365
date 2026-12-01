@@ -9,7 +9,11 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
@@ -30,11 +34,11 @@ import org.springframework.test.util.ReflectionTestUtils;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
-import hqr.o365.config.SecretCryptoService;
 import hqr.o365.dao.TaMasterCdRepo;
 import hqr.o365.dao.TaOfficeInfoRepo;
 import hqr.o365.domain.TaOfficeInfo;
 import hqr.o365.graph.GraphClient;
+import hqr.o365.graph.GraphException;
 import hqr.o365.graph.GraphTokenService;
 
 class GraphPaginationTruncationTest {
@@ -94,9 +98,7 @@ class GraphPaginationTruncationTest {
         ReflectionTestUtils.setField(svc, "tenantRepo", tenantRepo);
         ReflectionTestUtils.setField(svc, "masterRepo", masterRepo);
         ReflectionTestUtils.setField(svc, "graph", graph);
-        SecretCryptoService crypto = mock(SecretCryptoService.class);
-        when(crypto.decrypt(any())).thenReturn("");
-        ReflectionTestUtils.setField(svc, "crypto", crypto);
+        ReflectionTestUtils.setField(svc, "cloudflareInspector", new CloudflareDomainInspector());
 
         try {
             Map<String, Object> domainsRes = svc.domains(1);
@@ -113,42 +115,63 @@ class GraphPaginationTruncationTest {
 
     @Test
     void cloudflareCacheEnforcesCapacityBound() {
-        GraphTenantDirectoryService svc = new GraphTenantDirectoryService();
-        try {
-            long now = System.currentTimeMillis();
-            for (int i = 0; i < 600; i++) {
-                svc.cacheCloudflareZone("zone-" + i + ".example", now + 300_000L, now);
-            }
-            @SuppressWarnings("unchecked")
-            Map<String, Long> cache = (Map<String, Long>) ReflectionTestUtils.getField(svc, "cloudflareCache");
-            assertTrue(cache.size() <= 512, "cloudflareCache exceeded max size: " + cache.size());
-        } finally {
-            svc.shutdown();
+        CloudflareDomainInspector inspector = new CloudflareDomainInspector();
+        long now = System.currentTimeMillis();
+        for (int i = 0; i < 600; i++) {
+            inspector.cacheZone("zone-" + i + ".example", now + 300_000L, now);
         }
+        assertTrue(inspector.cacheSize() <= 512, "cloudflareCache exceeded max size: " + inspector.cacheSize());
     }
 
     @Test
-    @SuppressWarnings("unchecked")
     void cloudflareCacheEnforcesCapacityBoundConcurrently() {
-        GraphTenantDirectoryService svc = new GraphTenantDirectoryService();
+        CloudflareDomainInspector inspector = new CloudflareDomainInspector();
         ExecutorService pool = Executors.newFixedThreadPool(8);
         try {
-            Map<String, Long> cache = (Map<String, Long>) ReflectionTestUtils.getField(svc, "cloudflareCache");
             long now = System.currentTimeMillis();
             List<CompletableFuture<Void>> futures = new ArrayList<CompletableFuture<Void>>();
             for (int t = 0; t < 8; t++) {
                 final int threadId = t;
                 futures.add(CompletableFuture.runAsync(() -> {
                     for (int i = 0; i < 200; i++) {
-                        svc.cacheCloudflareZone("t" + threadId + "-z" + i + ".example", now + 300_000L, now);
-                        assertTrue(cache.size() <= 512, "Exceeded cap under concurrency: " + cache.size());
+                        inspector.cacheZone("t" + threadId + "-z" + i + ".example", now + 300_000L, now);
+                        assertTrue(inspector.cacheSize() <= 512, "Exceeded cap under concurrency: " + inspector.cacheSize());
                     }
                 }, pool));
             }
             CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).join();
-            assertTrue(cache.size() <= 512, "Final size exceeded cap: " + cache.size());
+            assertTrue(inspector.cacheSize() <= 512, "Final size exceeded cap: " + inspector.cacheSize());
         } finally {
             pool.shutdownNow();
+        }
+    }
+
+    @Test
+    void deleteUserRetriesOn403UsingConfiguredZeroDelay() {
+        GraphTenantDirectoryService svc = new GraphTenantDirectoryService();
+        TaOfficeInfoRepo tenantRepo = mock(TaOfficeInfoRepo.class);
+        TaMasterCdRepo masterRepo = mock(TaMasterCdRepo.class);
+        GraphClient graph = mock(GraphClient.class);
+        when(masterRepo.findById(anyString())).thenReturn(Optional.empty());
+
+        TaOfficeInfo tenant = new TaOfficeInfo();
+        tenant.setSeqNo(1);
+        tenant.setTenantId("t-1");
+        when(tenantRepo.findById(1)).thenReturn(Optional.of(tenant));
+
+        doThrow(new GraphException(403, "FORBIDDEN", "propagation delay"))
+                .doNothing()
+                .when(graph).delete(tenant, "/users/user-1");
+
+        ReflectionTestUtils.setField(svc, "tenantRepo", tenantRepo);
+        ReflectionTestUtils.setField(svc, "masterRepo", masterRepo);
+        ReflectionTestUtils.setField(svc, "graph", graph);
+        svc.setDeleteUserRetryDelayMs(0L);
+
+        try {
+            svc.deleteUser(1, "user-1");
+            verify(graph, times(2)).delete(tenant, "/users/user-1");
+        } finally {
             svc.shutdown();
         }
     }

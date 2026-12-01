@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   Activity,
@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronsUpDown,
   Command,
+  Layers,
   FileText,
   Languages,
   LogOut,
@@ -36,12 +37,13 @@ import {
 } from './icons'
 import { useTheme } from '../lib/theme'
 import { useTenant } from '../lib/tenant'
-import { isSafeInternalHref } from '../lib/safe'
+import { isSafeInternalHref, safeStorageGet, safeStorageSet } from '../lib/safe'
 import { useLanguage } from '../lib/i18n'
 import { useData, useJobs, useNotifications } from '../lib/data'
 import { useAuth } from '../lib/auth'
 import { useToast } from '../lib/toast'
 import { classNames } from '../lib/format'
+import { filterCommandEntries, resolveRouteBreadcrumb, type CommandEntry } from '../lib/navigation'
 import { Avatar, Badge, HealthRing } from './ui'
 
 const navGroups = [
@@ -85,16 +87,56 @@ function TenantSwitcher() {
   const { push } = useToast()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const containerRef = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
   const location = useLocation()
 
-  const filtered = tenants.filter((tenant) =>
-    `${tenant.name} ${tenant.domain}`.toLowerCase().includes(query.toLowerCase()),
-  )
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return tenants
+    return tenants.filter((tenant) => `${tenant.name} ${tenant.domain}`.toLowerCase().includes(q))
+  }, [tenants, query])
+
+  useEffect(() => {
+    if (!open) {
+      setQuery('')
+      return
+    }
+    const onPointerDown = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setOpen(false)
+      }
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('mousedown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('mousedown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [open])
+
+  const selectTenant = async (tenantId: string) => {
+    try {
+      await activateTenant(tenantId)
+      setOpen(false)
+      const match = location.pathname.match(/^\/(?:t|tenants)\/([^/]+)(\/.*)?$/)
+      if (!match) return
+      const params = new URLSearchParams(location.search)
+      params.delete('page')
+      const search = params.toString()
+      const next = `${location.pathname.startsWith('/tenants/') ? '/tenants/' : '/t/'}${tenantId}${match[2] ?? ''}`
+      navigate(`${next}${search ? `?${search}` : ''}${location.hash}`)
+    } catch (err) {
+      push({ title: 'Tenant switch failed', detail: err instanceof Error ? err.message : 'The backend rejected the activation.', tone: 'danger' })
+    }
+  }
 
   return (
-    <div className="tenant-switcher">
-      <button className="tenant-trigger" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+    <div className="tenant-switcher" ref={containerRef}>
+      <button className="tenant-trigger" onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-haspopup="dialog">
         <Avatar initials={current.initials} color={current.color} size="sm" />
         <span className="tenant-trigger-copy">
           <strong>{current.name}</strong>
@@ -104,31 +146,34 @@ function TenantSwitcher() {
         <ChevronsUpDown size={14} />
       </button>
       {open ? (
-        <div className="tenant-popover" onMouseLeave={() => setOpen(false)}>
+        <div className="tenant-popover" role="dialog" aria-label="Switch tenant">
           <div className="popover-search">
             <Search size={14} />
-            <input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search tenants..." />
+            <input
+              autoFocus
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && filtered.length > 0) {
+                  event.preventDefault()
+                  void selectTenant(filtered[0].id)
+                }
+              }}
+              placeholder="Search tenants..."
+            />
           </div>
-          <div className="tenant-options">
+          <div className="tenant-popover-meta">
+            <span>Tenants</span>
+            <span className="mono">{filtered.length}/{tenants.length}</span>
+          </div>
+          <div className="tenant-options" role="listbox" aria-label="Tenants">
             {filtered.map((tenant) => (
               <button
                 key={tenant.id}
+                role="option"
+                aria-selected={tenant.id === current.id}
                 className={classNames('tenant-option', tenant.id === current.id && 'tenant-option-active')}
-                onClick={async () => {
-                  try {
-                    await activateTenant(tenant.id)
-                    setOpen(false)
-                    const match = location.pathname.match(/^\/(?:t|tenants)\/([^/]+)(\/.*)?$/)
-                    if (!match) return
-                    const params = new URLSearchParams(location.search)
-                    params.delete('page')
-                    const search = params.toString()
-                    const next = `${location.pathname.startsWith('/tenants/') ? '/tenants/' : '/t/'}${tenant.id}${match[2] ?? ''}`
-                    navigate(`${next}${search ? `?${search}` : ''}${location.hash}`)
-                  } catch (err) {
-                    push({ title: 'Tenant switch failed', detail: err instanceof Error ? err.message : 'The backend rejected the activation.', tone: 'danger' })
-                  }
-                }}
+                onClick={() => void selectTenant(tenant.id)}
               >
                 <Avatar initials={tenant.initials} color={tenant.color} size="sm" />
                 <span>
@@ -138,6 +183,7 @@ function TenantSwitcher() {
                 <HealthRing score={tenant.health} size={32} />
               </button>
             ))}
+            {!filtered.length ? <div className="inline-empty">No matching tenants.</div> : null}
           </div>
           <button
             className="tenant-all"
@@ -154,55 +200,139 @@ function TenantSwitcher() {
   )
 }
 
-function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
+function CommandPalette({
+  open,
+  onClose,
+  onToggleTheme,
+  onToggleSurface,
+  onToggleLang,
+  onToggleSidebar,
+}: {
+  open: boolean
+  onClose: () => void
+  onToggleTheme: () => void
+  onToggleSurface: () => void
+  onToggleLang: () => void
+  onToggleSidebar: () => void
+}) {
   const [query, setQuery] = useState('')
+  const [activeIndex, setActiveIndex] = useState(0)
   const { tenants, current } = useTenant()
+  const dialogRef = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
 
-  const pages = [
-    { label: 'Portfolio overview', hint: 'Dashboard', path: '/' },
-    { label: 'All tenants', hint: 'Tenants', path: '/tenants' },
-    { label: 'Users', hint: 'Identity', path: `/t/${current.id}/users` },
-    { label: 'Licensing', hint: 'Resources', path: `/t/${current.id}/licenses` },
-    { label: 'Reports', hint: 'Insights', path: '/reports' },
-    { label: 'Operations', hint: 'Jobs and audit', path: '/operations' },
-    { label: 'Settings', hint: 'System', path: '/settings' },
-  ]
-  const results = useMemo(() => {
-    const q = query.toLowerCase()
-    return [
-      ...pages.filter((page) => `${page.label} ${page.hint}`.toLowerCase().includes(q)).map((page) => ({ ...page, kind: 'Page' })),
-      ...tenants.filter((tenant) => `${tenant.name} ${tenant.domain}`.toLowerCase().includes(q)).map((tenant) => ({
-        label: tenant.name,
-        hint: tenant.domain,
-        path: `/tenants/${tenant.id}`,
-        kind: 'Tenant',
-      })),
-    ].slice(0, 10)
-  }, [query, tenants])
+  const entries = useMemo<CommandEntry[]>(() => {
+    const pages: CommandEntry[] = [
+      { id: 'page-portfolio', label: 'Portfolio overview', hint: 'Dashboard', kind: 'Page', path: '/' },
+      { id: 'page-tenants', label: 'All tenants', hint: 'Tenants', kind: 'Page', path: '/tenants' },
+      { id: 'page-users', label: 'Users', hint: 'Identity', kind: 'Page', path: `/t/${current.id}/users` },
+      { id: 'page-admins', label: 'Administrators', hint: 'Identity', kind: 'Page', path: `/t/${current.id}/users?role=Global%20Administrator` },
+      { id: 'page-invitations', label: 'Invitations', hint: 'Onboarding', kind: 'Page', path: `/t/${current.id}/invitations` },
+      { id: 'page-licenses', label: 'Licensing', hint: 'Resources', kind: 'Page', path: `/t/${current.id}/licenses` },
+      { id: 'page-domains', label: 'Domains', hint: 'Resources', kind: 'Page', path: `/t/${current.id}/domains` },
+      { id: 'page-apps', label: 'Applications', hint: 'Resources', kind: 'Page', path: `/t/${current.id}/apps` },
+      { id: 'page-alerts', label: 'Alerts', hint: 'Insights', kind: 'Page', path: '/alerts' },
+      { id: 'page-reports', label: 'Reports', hint: 'Insights', kind: 'Page', path: '/reports' },
+      { id: 'page-operations', label: 'Operations', hint: 'Jobs and audit', kind: 'Page', path: '/operations' },
+      { id: 'page-settings', label: 'Settings', hint: 'System', kind: 'Page', path: '/settings' },
+    ]
+    const tenantEntries: CommandEntry[] = tenants.map((tenant) => ({
+      id: `tenant-${tenant.id}`,
+      label: tenant.name,
+      hint: tenant.domain,
+      kind: 'Tenant',
+      path: `/tenants/${tenant.id}`,
+    }))
+    const actions: CommandEntry[] = [
+      { id: 'action-theme', label: 'Toggle theme', hint: 'Appearance (Light / Dark)', kind: 'Action', action: onToggleTheme },
+      { id: 'action-mica', label: 'Toggle Mica surface', hint: 'Surface style (Classic / Mica)', kind: 'Action', action: onToggleSurface },
+      { id: 'action-lang', label: 'Switch language', hint: 'Interface (中文 / EN)', kind: 'Action', action: onToggleLang },
+      { id: 'action-sidebar', label: 'Toggle sidebar', hint: 'Layout', kind: 'Action', action: onToggleSidebar },
+    ]
+    return [...pages, ...tenantEntries, ...actions]
+  }, [current.id, tenants, onToggleTheme, onToggleSurface, onToggleLang, onToggleSidebar])
+
+  const results = useMemo(() => filterCommandEntries(entries, query, 12), [entries, query])
 
   useEffect(() => {
-    if (!open) setQuery('')
+    if (!open) {
+      setQuery('')
+      setActiveIndex(0)
+    }
   }, [open])
+
+  useEffect(() => {
+    setActiveIndex(0)
+  }, [query])
+
+  const executeItem = (item: CommandEntry) => {
+    if (item.action) {
+      item.action()
+    } else if (item.path) {
+      navigate(item.path)
+    }
+    onClose()
+  }
 
   if (!open) return null
   return (
-    <div className="command-overlay" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div className="command" role="dialog" aria-modal="true" aria-label="Command palette">
+    <div
+      className="command-overlay"
+      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
+      onKeyDown={(event) => {
+        if (event.key !== 'Tab' || !dialogRef.current) return
+        const focusables = dialogRef.current.querySelectorAll<HTMLElement>('input, button:not([disabled])')
+        if (!focusables.length) return
+        const first = focusables[0]
+        const last = focusables[focusables.length - 1]
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault()
+          last.focus()
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault()
+          first.focus()
+        }
+      }}
+    >
+      <div ref={dialogRef} className="command" role="dialog" aria-modal="true" aria-label="Command palette">
         <div className="command-input">
           <Search size={18} />
-          <input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search pages and tenants..." />
+          <input
+            autoFocus
+            role="combobox"
+            aria-autocomplete="list"
+            aria-haspopup="listbox"
+            aria-expanded="true"
+            aria-controls="command-palette-list"
+            aria-activedescendant={results[activeIndex]?.id}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowDown') {
+                event.preventDefault()
+                setActiveIndex((idx) => (results.length ? (idx + 1) % results.length : 0))
+              } else if (event.key === 'ArrowUp') {
+                event.preventDefault()
+                setActiveIndex((idx) => (results.length ? (idx - 1 + results.length) % results.length : 0))
+              } else if (event.key === 'Enter' && results[activeIndex]) {
+                event.preventDefault()
+                executeItem(results[activeIndex])
+              }
+            }}
+            placeholder="Search pages, tenants, and quick actions..."
+          />
           <kbd>Esc</kbd>
         </div>
-        <div className="command-results">
-          {results.map((item) => (
+        <div id="command-palette-list" className="command-results" role="listbox">
+          {results.map((item, idx) => (
             <button
-              key={`${item.kind}-${item.path}`}
-              className="command-item"
-              onClick={() => {
-                navigate(item.path)
-                onClose()
-              }}
+              key={item.id}
+              id={item.id}
+              role="option"
+              aria-selected={idx === activeIndex}
+              className={classNames('command-item', idx === activeIndex && 'command-item-active')}
+              onMouseEnter={() => setActiveIndex(idx)}
+              onClick={() => executeItem(item)}
             >
               <span className="command-kind">{item.kind}</span>
               <span>
@@ -223,7 +353,7 @@ function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void 
 
 export default function AppShell() {
   const { current } = useTenant()
-  const { resolved, toggle } = useTheme()
+  const { resolved, toggle, surface, toggleSurface } = useTheme()
   const { lang, toggle: toggleLang } = useLanguage()
   const { source } = useData()
   const { items: notifications, unread, refresh: refreshNotifications, markRead, markAll } = useNotifications()
@@ -233,34 +363,66 @@ export default function AppShell() {
   const { push } = useToast()
   const location = useLocation()
   const navigate = useNavigate()
-  const [collapsed, setCollapsed] = useState(false)
+  const [collapsed, setCollapsed] = useState(() => safeStorageGet('o365-sidebar-collapsed') === '1')
   const [mobileOpen, setMobileOpen] = useState(false)
   const [commandOpen, setCommandOpen] = useState(false)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
+  const notificationRef = useRef<HTMLDivElement>(null)
+  const searchTriggerRef = useRef<HTMLButtonElement>(null)
+
+  const toggleSidebar = () => {
+    setCollapsed((prev) => {
+      const next = !prev
+      safeStorageSet('o365-sidebar-collapsed', next ? '1' : '0')
+      return next
+    })
+  }
+
+  const closeCommand = () => {
+    setCommandOpen(false)
+    requestAnimationFrame(() => searchTriggerRef.current?.focus())
+  }
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
-        setCommandOpen((value) => !value)
+        if (commandOpen) {
+          closeCommand()
+        } else {
+          setCommandOpen(true)
+        }
       }
       if (event.key === 'Escape') {
-        setCommandOpen(false)
+        if (commandOpen) closeCommand()
         setNotificationsOpen(false)
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
+  }, [commandOpen])
+
+  useEffect(() => {
+    if (!notificationsOpen) return
+    const onPointerDown = (event: MouseEvent) => {
+      if (notificationRef.current && !notificationRef.current.contains(event.target as Node)) {
+        setNotificationsOpen(false)
+      }
+    }
+    window.addEventListener('mousedown', onPointerDown)
+    return () => window.removeEventListener('mousedown', onPointerDown)
+  }, [notificationsOpen])
 
   useEffect(() => {
     setMobileOpen(false)
   }, [location.pathname])
 
+  const breadcrumb = useMemo(() => resolveRouteBreadcrumb(location.pathname, location.search), [location.pathname, location.search])
+
   const resolvePath = (path: string) => path.replace(':tenantId', current.id)
   const isActive = (path: string) => {
-    const resolved = resolvePath(path)
-    const [base, query] = resolved.split('?')
+    const resolvedPath = resolvePath(path)
+    const [base, query] = resolvedPath.split('?')
     if (query) {
       const expected = new URLSearchParams(query)
       const actual = new URLSearchParams(location.search)
@@ -270,8 +432,11 @@ export default function AppShell() {
     if (base === '/') return location.pathname === '/'
     return location.pathname === base || location.pathname.startsWith(`${base}/`)
   }
+
   return (
     <div className={classNames('app', collapsed && 'app-collapsed')}>
+
+
       <aside className={classNames('sidebar', mobileOpen && 'sidebar-mobile-open')}>
         <div className="sidebar-brand">
           <div className="brand-mark"><BrandGlyph size={20} /></div>
@@ -279,7 +444,7 @@ export default function AppShell() {
             <strong>O365 Admin</strong>
             <span>Tenant operations</span>
           </div>
-          <button className="icon-btn sidebar-collapse" onClick={() => setCollapsed((value) => !value)} aria-label="Collapse sidebar">
+          <button className="icon-btn sidebar-collapse" onClick={toggleSidebar} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
             {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
           </button>
           <button className="icon-btn sidebar-close" onClick={() => setMobileOpen(false)} aria-label="Close menu">
@@ -314,7 +479,7 @@ export default function AppShell() {
           <div className="env-row">
             <span className="env-dot" /> Production
             <span className={`env-source ${source === 'backend' ? 'env-live' : 'env-mock'}`}>{source === 'mock' ? 'MOCK' : 'API'}</span>
-            <span className="env-version">v2.1.0</span>
+            <span className="env-version">v2.1.1</span>
           </div>
           <div className="sidebar-user">
             <Avatar initials={(user?.username ?? '?').slice(0, 2).toUpperCase()} color="#5C2D91" size="sm" />
@@ -350,16 +515,29 @@ export default function AppShell() {
             <button className="icon-btn mobile-menu" onClick={() => setMobileOpen(true)} aria-label="Open menu">
               <Menu size={19} />
             </button>
-            <button className="search-trigger" onClick={() => setCommandOpen(true)}>
+            <button ref={searchTriggerRef} className="search-trigger" onClick={() => setCommandOpen(true)}>
               <Search size={16} />
               <span>Search everything</span>
               <kbd>⌘K</kbd>
             </button>
             <TenantSwitcher />
+            <div className="topbar-breadcrumb" aria-label="Current location">
+              <span>{breadcrumb.group}</span>
+              <span className="topbar-breadcrumb-sep">/</span>
+              <strong>{breadcrumb.page}</strong>
+            </div>
           </div>
           <div className="topbar-right">
-            <div className="notification-wrap">
-              <button className="icon-btn" onClick={() => { setNotificationsOpen((value) => !value); void refreshNotifications() }} aria-label="Notifications">
+            <div className="notification-wrap" ref={notificationRef}>
+              <button
+                className="icon-btn"
+                onClick={() => {
+                  setNotificationsOpen((value) => !value)
+                  void refreshNotifications()
+                }}
+                aria-label="Notifications"
+                aria-expanded={notificationsOpen}
+              >
                 <Bell size={18} />
                 {unread ? <span className="notification-dot">{unread}</span> : null}
               </button>
@@ -395,6 +573,16 @@ export default function AppShell() {
               <Languages size={16} />
               <span>{lang === 'zh' ? 'EN' : '中'}</span>
             </button>
+            <button
+              className={classNames('icon-btn surface-toggle-btn', surface === 'mica' && 'surface-toggle-active')}
+              onClick={toggleSurface}
+              aria-label="Toggle Mica surface"
+              aria-pressed={surface === 'mica'}
+              title="Toggle Mica surface"
+            >
+              <Layers size={15} />
+              <span>Mica</span>
+            </button>
             <button className="icon-btn" onClick={toggle} aria-label="Toggle theme" title="Toggle theme">
               {resolved === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
             </button>
@@ -407,7 +595,14 @@ export default function AppShell() {
         </main>
       </div>
 
-      <CommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} />
+      <CommandPalette
+        open={commandOpen}
+        onClose={closeCommand}
+        onToggleTheme={toggle}
+        onToggleSurface={toggleSurface}
+        onToggleLang={toggleLang}
+        onToggleSidebar={toggleSidebar}
+      />
     </div>
   )
 }
