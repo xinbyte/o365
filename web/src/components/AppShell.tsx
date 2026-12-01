@@ -170,6 +170,8 @@ function TenantSwitcher() {
             {filtered.map((tenant) => (
               <button
                 key={tenant.id}
+                role="option"
+                aria-selected={tenant.id === current.id}
                 className={classNames('tenant-option', tenant.id === current.id && 'tenant-option-active')}
                 onClick={() => void selectTenant(tenant.id)}
               >
@@ -216,6 +218,7 @@ function CommandPalette({
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
   const { tenants, current } = useTenant()
+  const dialogRef = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
 
   const entries = useMemo<CommandEntry[]>(() => {
@@ -273,12 +276,33 @@ function CommandPalette({
 
   if (!open) return null
   return (
-    <div className="command-overlay" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <div className="command" role="dialog" aria-modal="true" aria-label="Command palette">
+    <div
+      className="command-overlay"
+      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
+      onKeyDown={(event) => {
+        if (event.key !== 'Tab' || !dialogRef.current) return
+        const focusables = dialogRef.current.querySelectorAll<HTMLElement>('input, button:not([disabled])')
+        if (!focusables.length) return
+        const first = focusables[0]
+        const last = focusables[focusables.length - 1]
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault()
+          last.focus()
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault()
+          first.focus()
+        }
+      }}
+    >
+      <div ref={dialogRef} className="command" role="dialog" aria-modal="true" aria-label="Command palette">
         <div className="command-input">
           <Search size={18} />
           <input
             autoFocus
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="command-palette-list"
+            aria-activedescendant={results[activeIndex]?.id}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
@@ -297,10 +321,11 @@ function CommandPalette({
           />
           <kbd>Esc</kbd>
         </div>
-        <div className="command-results" role="listbox">
+        <div id="command-palette-list" className="command-results" role="listbox">
           {results.map((item, idx) => (
             <button
               key={item.id}
+              id={item.id}
               role="option"
               aria-selected={idx === activeIndex}
               className={classNames('command-item', idx === activeIndex && 'command-item-active')}
@@ -341,6 +366,7 @@ export default function AppShell() {
   const [commandOpen, setCommandOpen] = useState(false)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const notificationRef = useRef<HTMLDivElement>(null)
+  const searchTriggerRef = useRef<HTMLButtonElement>(null)
 
   const toggleSidebar = () => {
     setCollapsed((prev) => {
@@ -407,7 +433,7 @@ export default function AppShell() {
             <strong>O365 Admin</strong>
             <span>Tenant operations</span>
           </div>
-          <button className="icon-btn sidebar-collapse" onClick={toggleSidebar} aria-label="Collapse sidebar">
+          <button className="icon-btn sidebar-collapse" onClick={toggleSidebar} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
             {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
           </button>
           <button className="icon-btn sidebar-close" onClick={() => setMobileOpen(false)} aria-label="Close menu">
@@ -478,7 +504,7 @@ export default function AppShell() {
             <button className="icon-btn mobile-menu" onClick={() => setMobileOpen(true)} aria-label="Open menu">
               <Menu size={19} />
             </button>
-            <button className="search-trigger" onClick={() => setCommandOpen(true)}>
+            <button ref={searchTriggerRef} className="search-trigger" onClick={() => setCommandOpen(true)}>
               <Search size={16} />
               <span>Search everything</span>
               <kbd>⌘K</kbd>
@@ -560,7 +586,10 @@ export default function AppShell() {
 
       <CommandPalette
         open={commandOpen}
-        onClose={() => setCommandOpen(false)}
+        onClose={() => {
+          setCommandOpen(false)
+          requestAnimationFrame(() => searchTriggerRef.current?.focus())
+        }}
         onToggleTheme={toggle}
         onToggleSurface={toggleSurface}
         onToggleLang={toggleLang}

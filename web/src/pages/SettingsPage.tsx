@@ -177,7 +177,7 @@ export default function SettingsPage() {
             <button className="btn btn-danger btn-sm" disabled title="Use Tenants → Edit → Delete.">Delete tenant</button>
           </div>
           <div className="danger-zone-row">
-            <div><strong>Reset preferences</strong><p>Theme and language are stored locally in this browser.</p></div>
+            <div><strong>Reset preferences</strong><p>Theme, surface, and language are stored locally in this browser.</p></div>
             <button className="btn btn-secondary btn-sm" onClick={() => { setMode('system'); setSurface('classic'); setLang('zh') }}><RotateCcw size={14} /> Reset preferences</button>
           </div>
         </Card>

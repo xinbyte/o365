@@ -1,3 +1,5 @@
+import { zh } from './i18n-zh'
+
 export interface CommandEntry {
   id: string
   label: string
@@ -11,7 +13,10 @@ export function filterCommandEntries(entries: CommandEntry[], query: string, lim
   const q = query.trim().toLowerCase()
   if (!q) return entries.slice(0, limit)
   return entries
-    .filter((entry) => `${entry.label} ${entry.hint} ${entry.kind}`.toLowerCase().includes(q))
+    .filter((entry) => {
+      const haystack = `${entry.label} ${entry.hint} ${entry.kind} ${zh[entry.label] ?? ''} ${zh[entry.hint] ?? ''} ${zh[entry.kind] ?? ''}`.toLowerCase()
+      return haystack.includes(q)
+    })
     .slice(0, limit)
 }
 

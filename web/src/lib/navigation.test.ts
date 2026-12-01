@@ -24,4 +24,15 @@ describe('navigation helpers', () => {
     expect(filterCommandEntries(entries, 'action')[0].id).toBe('3')
     expect(filterCommandEntries(entries, '', 2)).toHaveLength(2)
   })
+
+  it('matches Chinese translations in command palette search', () => {
+    const entries: CommandEntry[] = [
+      { id: 'u', label: 'Users', hint: 'Identity', kind: 'Page', path: '/t/1/users' },
+      { id: 'd', label: 'Domains', hint: 'Resources', kind: 'Page', path: '/t/1/domains' },
+      { id: 'm', label: 'Toggle Mica surface', hint: 'Surface style (Classic / Mica)', kind: 'Action' },
+    ]
+    expect(filterCommandEntries(entries, '用户')[0].id).toBe('u')
+    expect(filterCommandEntries(entries, '域名')[0].id).toBe('d')
+    expect(filterCommandEntries(entries, '云母')[0].id).toBe('m')
+  })
 })

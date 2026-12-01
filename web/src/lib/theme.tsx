@@ -67,6 +67,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     safeStorageSet('o365-surface', surface)
   }, [surface])
 
+  useEffect(() => {
+    const syncVisibility = () => {
+      document.documentElement.dataset.pageHidden = document.hidden ? '1' : '0'
+    }
+    syncVisibility()
+    document.addEventListener('visibilitychange', syncVisibility)
+    return () => document.removeEventListener('visibilitychange', syncVisibility)
+  }, [])
+
   const value = useMemo<ThemeContextValue>(() => ({
     mode,
     resolved,

@@ -73,6 +73,7 @@ const patterns: Array<[RegExp, string]> = [
   [/^(\d+) of (\d+) SKUs$/i, '$1 / $2 个 SKU'],
   [/^(\d+) of (\d+) SKUs are included\.$/i, '已纳入 $1 / $2 个 SKU。'],
   [/^(\d+)\/(\d+) tenants$/i, '$1/$2 个租户'],
+  [/^No results for “(.+)”$/i, '未找到与“$1”匹配的结果'],
   [/^(\d+) \/ page$/i, '$1 / 页'],
 ]
 

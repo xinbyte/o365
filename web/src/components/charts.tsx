@@ -78,7 +78,7 @@ export function LicenseTrendChart({ data = licenseTrend }: { data?: Array<{ mont
         <XAxis dataKey="month" tick={axis} axisLine={false} tickLine={false} />
         <YAxis tick={axis} axisLine={false} tickLine={false} tickFormatter={(v) => `${Math.round(Number(v) / 1000)}k`} />
         <Tooltip content={<ChartTooltip />} />
-        <Legend iconType="circle" wrapperStyle={{ fontSize: 12, color: 'var(--text-secondary)' }} />
+        <Legend iconType="circle" wrapperStyle={{ fontSize: 12, color: 'var(--text-2)' }} />
         <Area type="monotone" dataKey="assigned" name="Assigned" stroke="var(--brand)" strokeWidth={2} fill="url(#assigned)" isAnimationActive={false} />
         <Area type="monotone" dataKey="available" name="Available" stroke="var(--success)" strokeWidth={2} fill="url(#available)" isAnimationActive={false} />
       </AreaChart>
@@ -100,7 +100,7 @@ export function UserGrowthChart({ data = userGrowth }: { data?: Array<{ month: s
         <XAxis dataKey="month" tick={axis} axisLine={false} tickLine={false} />
         <YAxis tick={axis} axisLine={false} tickLine={false} tickFormatter={(v) => `${Math.round(Number(v) / 1000)}k`} />
         <Tooltip content={<ChartTooltip />} />
-        <Legend iconType="circle" wrapperStyle={{ fontSize: 12, color: 'var(--text-secondary)' }} />
+        <Legend iconType="circle" wrapperStyle={{ fontSize: 12, color: 'var(--text-2)' }} />
         <Area type="monotone" dataKey="active" name="Active" stroke="#8764B8" strokeWidth={2} fill="url(#active)" isAnimationActive={false} />
         <Area type="monotone" dataKey="disabled" name="Disabled" stroke="var(--text-3)" strokeWidth={2} fill="transparent" isAnimationActive={false} />
       </AreaChart>
@@ -132,7 +132,7 @@ export function OneDriveDonut() {
           ))}
         </Pie>
         <Tooltip content={<ChartTooltip />} />
-        <Legend iconType="circle" wrapperStyle={{ fontSize: 12, color: 'var(--text-secondary)' }} />
+        <Legend iconType="circle" wrapperStyle={{ fontSize: 12, color: 'var(--text-2)' }} />
       </PieChart>
     </ResponsiveContainer>
   )
@@ -147,7 +147,7 @@ export function SkuBarChart({ skus = licenseSkus }: { skus?: LicenseSku[] }) {
         <XAxis type="number" tick={axis} axisLine={false} tickLine={false} tickFormatter={(v) => `${Math.round(Number(v) / 1000)}k`} />
         <YAxis type="category" dataKey="name" tick={axis} axisLine={false} tickLine={false} width={92} />
         <Tooltip content={<ChartTooltip />} />
-        <Legend iconType="circle" wrapperStyle={{ fontSize: 12, color: 'var(--text-secondary)' }} />
+        <Legend iconType="circle" wrapperStyle={{ fontSize: 12, color: 'var(--text-2)' }} />
         <Bar dataKey="assigned" name="Assigned" stackId="a" fill="var(--brand)" radius={[0, 0, 0, 0]} maxBarSize={18} isAnimationActive={false} />
         <Bar dataKey="available" name="Available" stackId="a" fill="var(--border-strong)" radius={[0, 4, 4, 0]} maxBarSize={18} isAnimationActive={false} />
       </BarChart>

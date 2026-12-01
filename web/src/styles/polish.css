@@ -42,11 +42,6 @@
   }
 }
 
-@keyframes skeleton-shimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
-}
-
 /* Shell & Navigation */
 .sidebar {
   transition: width var(--duration-normal) var(--ease-standard),
@@ -287,20 +282,6 @@
   animation: modal-in 260ms var(--ease-standard);
 }
 
-/* Loading Skeleton Primitive */
-.skeleton {
-  display: block;
-  border-radius: var(--radius-control);
-  background: linear-gradient(
-    90deg,
-    var(--surface-2) 25%,
-    var(--surface-3) 50%,
-    var(--surface-2) 75%
-  );
-  background-size: 200% 100%;
-  animation: skeleton-shimmer 1.4s ease-in-out infinite;
-}
-
 /* ================================================================
    FLUENT 2 MICA & ACRYLIC SURFACE (Light + Dark, performance-tuned)
    Base canvas stays pure solid neutral; drifting light is confined
@@ -487,8 +468,30 @@
   }
 }
 
+/* Pause Mica drift when browser tab is hidden to save GPU/battery */
+html[data-page-hidden="1"][data-surface="mica"] .sidebar,
+html[data-page-hidden="1"][data-surface="mica"] .topbar,
+html[data-page-hidden="1"][data-surface="mica"] .card,
+html[data-page-hidden="1"][data-surface="mica"] .kpi-card,
+html[data-page-hidden="1"][data-surface="mica"] .login-card {
+  animation-play-state: paused;
+}
+
 @media (max-width: 1200px) {
   .topbar-breadcrumb {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .icon-btn.surface-toggle-btn {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .icon-btn.surface-toggle-btn span {
     display: none;
   }
 }

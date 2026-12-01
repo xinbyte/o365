@@ -1009,4 +1009,8 @@ export const zh: Record<string, string> = {
   'Toggle Mica surface': '切换云母毛玻璃材质',
   'Surface style (Classic / Mica)': '界面材质（标准 / 云母）',
   'Standard or Fluent Mica frosted surface': '在标准质感与 Fluent 云母毛玻璃材质间切换（支持亮/暗双模式）',
+  'Onboarding': '入职与邀请',
+  'Jobs and audit': '任务与审计',
+  'Expand sidebar': '展开侧边栏',
+  'Theme, surface, and language are stored locally in this browser.': '主题、界面材质和语言偏好保存在当前浏览器本地。',
 }
