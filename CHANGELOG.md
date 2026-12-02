@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.1.1 - 2026-11-30
+## 2.1.1 - 2026-12-02
 
 ### Backend Cleanup & Modularization
 - Removed unused legacy `ValidateAppInfo` service.
